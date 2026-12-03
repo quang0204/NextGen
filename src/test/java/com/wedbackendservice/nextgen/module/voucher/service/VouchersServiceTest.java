@@ -150,4 +150,16 @@ class VouchersServiceTest {
         .isInstanceOf(AppException.class)
         .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ERR_VOUCHER_EXPIRED);
   }
+
+  @Test
+  void getValidVouchers_mapsVoucherNameFromEntity() {
+    Voucher voucher = baseVoucher().voucherName("Ưu đãi iPhone 16").build();
+    when(voucherRepository.findValidVouchers(org.mockito.ArgumentMatchers.any()))
+        .thenReturn(java.util.List.of(voucher));
+
+    var list = vouchersService.getValidVouchers(null);
+    assertThat(list).hasSize(1);
+    assertThat(list.get(0).getVoucherName()).isEqualTo("Ưu đãi iPhone 16");
+    assertThat(list.get(0).getCode()).isEqualTo("SALE10");
+  }
 }

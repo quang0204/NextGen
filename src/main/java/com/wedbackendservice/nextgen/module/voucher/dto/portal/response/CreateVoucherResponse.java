@@ -13,6 +13,7 @@ import lombok.experimental.FieldDefaults;
 public class CreateVoucherResponse {
   Long voucherId;
   String code;
+  String voucherName;
   String discountType;
   BigDecimal discountValue;
   BigDecimal maxDiscount;
