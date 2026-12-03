@@ -13,6 +13,11 @@ public class UserAddressItemResponse {
   Long addressId;
   String recipientName;
   String phone;
+  String provinceCode;
+  String provinceName;
+  String wardCode;
+  String wardName;
+  String streetDetail;
   String addressLine;
   Boolean isDefault;
 }
