@@ -253,6 +253,47 @@ public class ShipmentsService {
         });
   }
 
+  /** API 9.2b: Thống kê tổng số lượng vận đơn toàn cục theo trạng thái (STAFF / ADMIN) */
+  @Transactional(readOnly = true)
+  @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
+  public Map<String, Long> getAdminShipmentSummary() {
+    securityHelper.authenticateStaffOrAdmin();
+    long total = 0L;
+    long preparing = 0L;
+    long pickedUp = 0L;
+    long inTransit = 0L;
+    long delivered = 0L;
+    long failed = 0L;
+    long returned = 0L;
+
+    for (Object[] row : shipmentRepository.countGroupByShippingStatus()) {
+      String rawStatus = row[0] != null ? row[0].toString().trim().toUpperCase() : "";
+      long count = row[1] instanceof Number n ? n.longValue() : 0L;
+      total += count;
+      switch (rawStatus) {
+        case "READY_TO_PICK", "PREPARING", "WAITING_PICKUP", "PENDING" -> preparing += count;
+        case "PICKED", "PICKED_UP" -> pickedUp += count;
+        case "IN_TRANSIT" -> inTransit += count;
+        case "DELIVERED" -> delivered += count;
+        case "FAILED_DELIVERY", "DELIVERY_FAILED", "FAILED", "PICKUP_FAILED" -> failed += count;
+        case "RETURNED" -> returned += count;
+        default -> {
+          // Other statuses still counted in total
+        }
+      }
+    }
+
+    Map<String, Long> summary = new java.util.LinkedHashMap<>();
+    summary.put("total", total);
+    summary.put("preparing", preparing);
+    summary.put("pickedUp", pickedUp);
+    summary.put("inTransit", inTransit);
+    summary.put("delivered", delivered);
+    summary.put("failed", failed);
+    summary.put("returned", returned);
+    return summary;
+  }
+
   /**
    * API 9.3: Cập nhật trạng thái vận đơn & Tự động đồng bộ 2 chiều (STAFF / ADMIN) Kiểm tra State
    * Machine nghiêm ngặt: không nhảy lùi trạng thái, không ghi đè khi gọi DELIVERED lặp lại.

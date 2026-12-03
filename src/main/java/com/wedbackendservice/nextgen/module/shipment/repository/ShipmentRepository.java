@@ -39,4 +39,7 @@ public interface ShipmentRepository
   @Override
   @EntityGraph(attributePaths = {"order", "updatedBy"})
   Page<Shipment> findAll(Specification<Shipment> spec, Pageable pageable);
+
+  @Query("SELECT s.shippingStatus, COUNT(s) FROM Shipment s GROUP BY s.shippingStatus")
+  List<Object[]> countGroupByShippingStatus();
 }

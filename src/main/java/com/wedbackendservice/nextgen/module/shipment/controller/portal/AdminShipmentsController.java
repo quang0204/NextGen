@@ -32,6 +32,13 @@ public class AdminShipmentsController {
     return ApiResponse.ok(shipmentsService.getAdminShipments(page, size, carrier, status, search));
   }
 
+  /** API 9.2b: Thống kê tổng số lượng vận đơn theo trạng thái toàn hệ thống (STAFF / ADMIN) */
+  @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
+  @GetMapping("/summary")
+  public ApiResponse<java.util.Map<String, Long>> getAdminShipmentSummary() {
+    return ApiResponse.ok(shipmentsService.getAdminShipmentSummary());
+  }
+
   /** API 9.3: Cập nhật trạng thái vận đơn & Tự động đồng bộ 2 chiều (STAFF / ADMIN) */
   @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
   @PutMapping("/{id}/status")
