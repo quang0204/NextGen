@@ -18,5 +18,6 @@ public class ProductRelatedResponse {
   BigDecimal minPrice;
   Double rating;
   Integer reviewCount;
+  Integer soldCount;
   String brand;
 }

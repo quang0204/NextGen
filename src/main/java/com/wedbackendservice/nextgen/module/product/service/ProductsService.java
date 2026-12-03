@@ -1408,6 +1408,7 @@ public class ProductsService {
 
     List<ProductRelatedResponse> response = new ArrayList<>();
     Map<Long, ProductRatingStat> ratingMap = getRatingStatsMap(relIds);
+    Map<Long, Integer> soldMap = getSoldCountMap(relIds);
     for (Product p : related) {
       List<ProductVariant> pVars =
           variantsByProduct.getOrDefault(p.getProductId(), Collections.emptyList());
@@ -1434,6 +1435,7 @@ public class ProductsService {
                   ratingMap
                       .getOrDefault(p.getProductId(), new ProductRatingStat(0.0, 0))
                       .reviewCount())
+              .soldCount(soldMap.getOrDefault(p.getProductId(), 0))
               .brand(p.getBrand() != null ? p.getBrand().getBrandName() : null)
               .build());
     }
