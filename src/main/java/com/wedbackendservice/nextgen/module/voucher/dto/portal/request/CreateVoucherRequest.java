@@ -21,6 +21,11 @@ public class CreateVoucherRequest {
       message = "Mã voucher không được vượt quá 15 ký tự")
   String code;
 
+  @jakarta.validation.constraints.Size(
+      max = 255,
+      message = "Tên voucher không được vượt quá 255 ký tự")
+  String voucherName;
+
   @NotBlank(message = "Loại giảm giá (discountType) không được để trống (FIXED hoặc PERCENT)")
   String discountType;
 

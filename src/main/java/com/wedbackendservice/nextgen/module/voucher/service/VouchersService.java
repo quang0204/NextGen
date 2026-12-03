@@ -80,6 +80,7 @@ public class VouchersService {
           ValidVoucherResponse.builder()
               .voucherId(v.getVoucherId())
               .code(v.getCode())
+              .voucherName(v.getVoucherName())
               .discountType(normalizeDiscountType(v.getDiscountType()))
               .discountValue(v.getDiscountValue())
               .maxDiscount(v.getMaxDiscount())
@@ -231,6 +232,7 @@ public class VouchersService {
                     AdminVoucherItemResponse.builder()
                         .voucherId(v.getVoucherId())
                         .code(v.getCode())
+                        .voucherName(v.getVoucherName())
                         .discountType(normalizeDiscountType(v.getDiscountType()))
                         .discountValue(v.getDiscountValue())
                         .maxDiscount(v.getMaxDiscount())
@@ -293,10 +295,15 @@ public class VouchersService {
           "Mức giảm theo phần trăm (PERCENT) phải nằm trong khoảng từ 1% đến 100%!");
     }
 
+    String resolvedName =
+        StringUtils.hasText(request.getVoucherName())
+            ? request.getVoucherName().trim()
+            : "Voucher " + code;
+
     Voucher voucher =
         Voucher.builder()
             .voucherCode(code)
-            .voucherName("Voucher " + code)
+            .voucherName(resolvedName)
             .discountType(type)
             .discountValue(request.getDiscountValue())
             .maxDiscountAmount("PERCENT".equals(type) ? request.getMaxDiscount() : null)
@@ -322,6 +329,7 @@ public class VouchersService {
     return CreateVoucherResponse.builder()
         .voucherId(savedVoucher.getVoucherId())
         .code(savedVoucher.getCode())
+        .voucherName(savedVoucher.getVoucherName())
         .discountType(savedVoucher.getDiscountType())
         .discountValue(savedVoucher.getDiscountValue())
         .maxDiscount(savedVoucher.getMaxDiscount())
