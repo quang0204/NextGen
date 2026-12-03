@@ -49,13 +49,13 @@ public class AdminShipmentsController {
         shipmentsService.updateShipmentStatus(id, request));
   }
 
-  /** API 9.4: Xử lý giao hàng thất bại, tự động hủy đơn và hoàn kho (STAFF / ADMIN) */
+  /** API 9.4: Xử lý giao hàng thất bại, chuyển đơn sang Đang hoàn về chờ kho kiểm nhận (STAFF / ADMIN) */
   @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
   @PostMapping("/{id}/fail-delivery")
   public ApiResponse<ShipmentFailDeliveryResponse> failDelivery(
       @PathVariable Long id, @Valid @RequestBody ShipmentFailDeliveryRequest request) {
     return ApiResponse.ok(
-        "Đã ghi nhận giao hàng thất bại. Đơn hàng đã tự động chuyển sang HỦY và tồn kho đã được hoàn lại đầy đủ!",
+        "Đã ghi nhận giao hàng thất bại. Đơn hàng đã chuyển sang trạng thái Đang hoàn về, chờ kho xác nhận nhập lại tồn kho.",
         shipmentsService.failDelivery(id, request));
   }
 }

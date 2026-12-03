@@ -41,3 +41,6 @@ jmeter/*.log
 ### Environment ###
 .env
 .env.local
+
+### Graphify ###
+graphify-out/

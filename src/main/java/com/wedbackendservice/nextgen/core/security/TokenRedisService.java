@@ -421,6 +421,27 @@ public class TokenRedisService {
     }
   }
 
+  // ===== RATE LIMIT PRESIGNED UPLOAD REQUESTS PER USER =====
+  private static final String UPLOAD_RATE_USER_PREFIX = "upload:rate:user:";
+  private static final Duration UPLOAD_RATE_WINDOW = Duration.ofMinutes(1);
+  public static final int MAX_PRESIGNED_UPLOADS_PER_MINUTE = 30;
+
+  public long recordPresignedUploadRequest(Long userId, int fileCount) {
+    if (userId == null) return 0L;
+    String key = UPLOAD_RATE_USER_PREFIX + userId;
+    long delta = Math.max(1, fileCount);
+    Long count = redisTemplate.opsForValue().increment(key, delta);
+    if (count != null && count <= delta) {
+      redisTemplate.expire(key, UPLOAD_RATE_WINDOW);
+    } else {
+      Long ttl = redisTemplate.getExpire(key);
+      if (ttl != null && ttl < 0) {
+        redisTemplate.expire(key, UPLOAD_RATE_WINDOW);
+      }
+    }
+    return count != null ? count : delta;
+  }
+
   public boolean setIfAbsent(String key, String value, Duration ttl) {
     Boolean res = redisTemplate.opsForValue().setIfAbsent(key, value, ttl);
     return Boolean.TRUE.equals(res);

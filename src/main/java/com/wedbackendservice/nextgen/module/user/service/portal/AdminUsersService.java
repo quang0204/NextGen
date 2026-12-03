@@ -60,6 +60,7 @@ public class AdminUsersService {
   private final UsersMapper usersMapper;
 
   /** API 2.8: Danh sách người dùng (Tìm kiếm, phân trang, lọc theo Role & Status) */
+  @Transactional(readOnly = true)
   public AdminUsersListResponse getUsersList(
       int page,
       int limit,
@@ -114,11 +115,12 @@ public class AdminUsersService {
       statusFilter = null;
     }
 
-    long totalUsers = userRepository.count();
-    long adminCount = userRepository.countByRole(Role.ADMIN);
-    long staffCount = userRepository.countByRole(Role.STAFF);
-    long customerCount = userRepository.countByRole(Role.CUSTOMER);
-    long lockedCount = userRepository.countByStatus(UserStatus.LOCKED);
+    long[] counts = fetchUserSummaryCounts();
+    long totalUsers = counts[0];
+    long adminCount = counts[1];
+    long staffCount = counts[2];
+    long customerCount = counts[3];
+    long lockedCount = counts[4];
 
     UserSummaryResponse summary =
         UserSummaryResponse.builder()
@@ -194,19 +196,32 @@ public class AdminUsersService {
   /**
    * API 2.13: Thống kê số lượng tài khoản theo vai trò và trạng thái
    */
+  @Transactional(readOnly = true)
   public AdminUserStatsResponse getUserStats() {
     securityHelper.authenticateAdmin();
-    long totalUsers = userRepository.count();
-    long totalAdmins = userRepository.countByRole(Role.ADMIN);
-    long totalStaffs = userRepository.countByRole(Role.STAFF);
-    long totalLocked = userRepository.countByStatus(UserStatus.LOCKED);
+    long[] counts = fetchUserSummaryCounts();
 
     return AdminUserStatsResponse.builder()
-        .totalUsers(totalUsers)
-        .totalAdmins(totalAdmins)
-        .totalStaffs(totalStaffs)
-        .totalLocked(totalLocked)
+        .totalUsers(counts[0])
+        .totalAdmins(counts[1])
+        .totalStaffs(counts[2])
+        .totalLocked(counts[4])
         .build();
+  }
+
+  private long[] fetchUserSummaryCounts() {
+    List<Object[]> rows = userRepository.getUserSummaryCounts();
+    if (rows == null || rows.isEmpty() || rows.get(0) == null) {
+      return new long[] {0L, 0L, 0L, 0L, 0L};
+    }
+    Object[] row = rows.get(0);
+    return new long[] {
+      row[0] instanceof Number n ? n.longValue() : 0L,
+      row[1] instanceof Number n ? n.longValue() : 0L,
+      row[2] instanceof Number n ? n.longValue() : 0L,
+      row[3] instanceof Number n ? n.longValue() : 0L,
+      row[4] instanceof Number n ? n.longValue() : 0L,
+    };
   }
 
   /**

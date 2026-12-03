@@ -181,6 +181,7 @@ public class StorageFileService {
     long maxBytes = minioProperties.getMaxFileSizeBytes();
 
     validateFileItems(files, ALLOWED_MIME_TYPES, maxBytes, "Chỉ chấp nhận JPEG, PNG, WEBP, GIF.");
+    enforceUploadRateLimit(currentUser, files.size());
 
     List<PresignedUploadItemResponse> responses = new ArrayList<>(files.size());
     for (PresignedUploadRequest.FileItem file : files) {
@@ -517,6 +518,7 @@ public class StorageFileService {
         isReturn ? "returns/users/" + currentUser.getUserId() + "/" : "users/" + currentUser.getUserId() + "/";
 
     validateFileItems(files, REVIEW_MIME_TYPES, maxBytes, "Chỉ nhận JPEG, PNG, WEBP, GIF.");
+    enforceUploadRateLimit(currentUser, files.size());
 
     List<PresignedUploadItemResponse> responses = new ArrayList<>(files.size());
     for (PresignedUploadRequest.FileItem file : files) {
@@ -565,6 +567,18 @@ public class StorageFileService {
               .build());
     }
     return responses;
+  }
+
+  private void enforceUploadRateLimit(User currentUser, int fileCount) {
+    if (tokenRedisService == null || currentUser == null || currentUser.getUserId() == null) {
+      return;
+    }
+    long count = tokenRedisService.recordPresignedUploadRequest(currentUser.getUserId(), fileCount);
+    if (count > TokenRedisService.MAX_PRESIGNED_UPLOADS_PER_MINUTE) {
+      throw new AppException(
+          ErrorCode.STORAGE_LIMIT_EXCEEDED,
+          "Bạn đang tạo yêu cầu tải ảnh quá nhanh. Vui lòng thử lại sau 1 phút.");
+    }
   }
 
   private void validateFileItems(

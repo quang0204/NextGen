@@ -130,11 +130,8 @@ class AdminUsersServiceRbacTest {
     authenticateAs(adminActor);
     when(userRepository.findById(1L)).thenReturn(Optional.of(adminActor));
     when(userRepository.searchUsers(any(), any(), any(), any())).thenReturn(Page.empty());
-    when(userRepository.count()).thenReturn(5L);
-    when(userRepository.countByRole(Role.ADMIN)).thenReturn(1L);
-    when(userRepository.countByRole(Role.STAFF)).thenReturn(2L);
-    when(userRepository.countByRole(Role.CUSTOMER)).thenReturn(2L);
-    when(userRepository.countByStatus(UserStatus.LOCKED)).thenReturn(0L);
+    when(userRepository.getUserSummaryCounts())
+        .thenReturn(List.<Object[]>of(new Object[] {5L, 1L, 2L, 2L, 0L}));
 
     AdminUsersListResponse listRes =
         adminUsersService.getUsersList(1, 10, null, null, null, null, null);

@@ -60,6 +60,17 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
   long countByStatus(UserStatus status);
 
   @Query(
+      """
+      SELECT COUNT(u),
+             COALESCE(SUM(CASE WHEN u.role = com.wedbackendservice.nextgen.module.user.enums.Role.ADMIN THEN 1L ELSE 0L END), 0L),
+             COALESCE(SUM(CASE WHEN u.role = com.wedbackendservice.nextgen.module.user.enums.Role.STAFF THEN 1L ELSE 0L END), 0L),
+             COALESCE(SUM(CASE WHEN u.role = com.wedbackendservice.nextgen.module.user.enums.Role.CUSTOMER THEN 1L ELSE 0L END), 0L),
+             COALESCE(SUM(CASE WHEN u.status = com.wedbackendservice.nextgen.module.user.enums.UserStatus.LOCKED THEN 1L ELSE 0L END), 0L)
+      FROM User u
+      """)
+  List<Object[]> getUserSummaryCounts();
+
+  @Query(
       "SELECT COALESCE(u.tokenVersion, 0L) FROM User u WHERE u.userId = :userId AND u.status <> com.wedbackendservice.nextgen.module.user.enums.UserStatus.LOCKED")
   Optional<Long> findTokenVersionByUserId(@Param("userId") Long userId);
 

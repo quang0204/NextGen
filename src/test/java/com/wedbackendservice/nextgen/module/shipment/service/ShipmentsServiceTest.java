@@ -366,4 +366,28 @@ class ShipmentsServiceTest {
     verify(orderRepository).findByIdForUpdate(100L);
     verify(paymentRepository).save(payment);
   }
+
+  @Test
+  void getAdminShipmentSummary_aggregatesAllBucketsCorrectly() {
+    when(securityHelper.authenticateStaffOrAdmin()).thenReturn(staffUser);
+    when(shipmentRepository.countGroupByShippingStatus())
+        .thenReturn(
+            List.of(
+                new Object[] {"READY_TO_PICK", 4L},
+                new Object[] {"PICKED", 3L},
+                new Object[] {"IN_TRANSIT", 5L},
+                new Object[] {"DELIVERED", 20L},
+                new Object[] {"FAILED_DELIVERY", 2L},
+                new Object[] {"RETURNED", 1L}));
+
+    java.util.Map<String, Long> summary = shipmentsService.getAdminShipmentSummary();
+
+    assertThat(summary.get("total")).isEqualTo(35L);
+    assertThat(summary.get("preparing")).isEqualTo(4L);
+    assertThat(summary.get("pickedUp")).isEqualTo(3L);
+    assertThat(summary.get("inTransit")).isEqualTo(5L);
+    assertThat(summary.get("delivered")).isEqualTo(20L);
+    assertThat(summary.get("failed")).isEqualTo(2L);
+    assertThat(summary.get("returned")).isEqualTo(1L);
+  }
 }
