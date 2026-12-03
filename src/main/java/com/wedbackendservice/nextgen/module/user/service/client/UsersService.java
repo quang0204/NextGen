@@ -279,7 +279,7 @@ public class UsersService {
       throw new AppException(ErrorCode.ADDRESS_LIMIT_EXCEEDED);
     }
 
-    String normalizedAddress = normalizeAndValidateAddressLine(request.getAddressLine());
+    ResolvedAddressParts resolved = resolveAndComposeAddress(request);
 
     boolean shouldBeDefault = currentCount == 0 || Boolean.TRUE.equals(request.getIsDefault());
 
@@ -293,7 +293,12 @@ public class UsersService {
                 .user(user)
                 .recipientName(request.getRecipientName().trim())
                 .phone(request.getPhone().trim())
-                .addressLine(normalizedAddress)
+                .provinceCode(resolved.provinceCode())
+                .provinceName(resolved.provinceName())
+                .wardCode(resolved.wardCode())
+                .wardName(resolved.wardName())
+                .streetDetail(resolved.streetDetail())
+                .addressLine(resolved.addressLine())
                 .isDefault(shouldBeDefault)
                 .build());
 
@@ -310,7 +315,7 @@ public class UsersService {
             .findByAddressIdAndUserId(addressId, user.getUserId())
             .orElseThrow(() -> new AppException(ErrorCode.ADDRESS_NOT_FOUND));
 
-    String normalizedAddress = normalizeAndValidateAddressLine(request.getAddressLine());
+    ResolvedAddressParts resolved = resolveAndComposeAddress(request);
 
     if (Boolean.TRUE.equals(request.getIsDefault())
         && !Boolean.TRUE.equals(address.getIsDefault())) {
@@ -321,10 +326,15 @@ public class UsersService {
       throw new AppException(ErrorCode.CANNOT_UNSET_DEFAULT_ADDRESS);
     }
 
-    // Đã sửa lỗi: Cập nhật trực tiếp lên entity address đã query thay vì tạo mới entity rác
+    // Cập nhật trực tiếp lên entity address đã query với dữ liệu hành chính 2 cấp
     address.setRecipientName(request.getRecipientName().trim());
     address.setPhone(request.getPhone().trim());
-    address.setAddressLine(normalizedAddress);
+    address.setProvinceCode(resolved.provinceCode());
+    address.setProvinceName(resolved.provinceName());
+    address.setWardCode(resolved.wardCode());
+    address.setWardName(resolved.wardName());
+    address.setStreetDetail(resolved.streetDetail());
+    address.setAddressLine(resolved.addressLine());
 
     UserAddress saved = userAddressRepository.save(address);
     return usersMapper.toUserAddressItemResponse(saved);
@@ -432,19 +442,42 @@ public class UsersService {
         expected.getBytes(StandardCharsets.UTF_8), trimmed.getBytes(StandardCharsets.UTF_8));
   }
 
-  private static String normalizeAndValidateAddressLine(String rawAddressLine) {
-    List<String> parts =
-        rawAddressLine == null
-            ? List.of()
-            : Arrays.stream(rawAddressLine.split(","))
-                .map(String::trim)
-                .filter(s -> !s.isBlank())
-                .toList();
-    if (parts.size() < 4) {
-      throw new AppException(
-          ErrorCode.INVALID_REQUEST,
-          "Địa chỉ phải có đầy đủ 4 phần (Số nhà/Đường, Phường/Xã, Quận/Huyện, Tỉnh/Thành phố).");
+  private record ResolvedAddressParts(
+      String provinceCode,
+      String provinceName,
+      String wardCode,
+      String wardName,
+      String streetDetail,
+      String addressLine) {}
+
+  private static ResolvedAddressParts resolveAndComposeAddress(UserAddressRequest request) {
+    String provinceCode = request.getProvinceCode() == null ? "" : request.getProvinceCode().trim();
+    String provinceName = request.getProvinceName() == null ? "" : request.getProvinceName().trim();
+    String wardCode = request.getWardCode() == null ? "" : request.getWardCode().trim();
+    String wardName = request.getWardName() == null ? "" : request.getWardName().trim();
+    String rawStreet = request.getStreetDetail() == null ? "" : request.getStreetDetail().trim();
+
+    if (provinceCode.isBlank() || provinceName.isBlank()) {
+      throw new AppException(ErrorCode.INVALID_REQUEST, "Vui lòng chọn Tỉnh/Thành phố hợp lệ.");
     }
-    return String.join(", ", parts);
+    if (wardCode.isBlank() || wardName.isBlank()) {
+      throw new AppException(ErrorCode.INVALID_REQUEST, "Vui lòng chọn Xã/Phường hợp lệ.");
+    }
+
+    String streetDetail =
+        Arrays.stream(rawStreet.split(","))
+            .map(String::trim)
+            .filter(s -> !s.isBlank())
+            .reduce((a, b) -> a + ", " + b)
+            .orElse("");
+
+    if (streetDetail.isBlank()) {
+      throw new AppException(
+          ErrorCode.INVALID_REQUEST, "Vui lòng nhập địa chỉ chi tiết (số nhà, ngõ, tên đường).");
+    }
+
+    String composed = streetDetail + ", " + wardName + ", " + provinceName;
+    return new ResolvedAddressParts(
+        provinceCode, provinceName, wardCode, wardName, streetDetail, composed);
   }
 }

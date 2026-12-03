@@ -1,0 +1,71 @@
+databaseChangeLog:
+  # 1. Add 2-tier administrative address columns to user_addresses
+  - changeSet:
+      id: 003-add-user-addresses-2tier-columns
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: user_addresses
+        - not:
+            columnExists:
+              tableName: user_addresses
+              columnName: province_code
+      changes:
+        - addColumn:
+            tableName: user_addresses
+            columns:
+              - column:
+                  name: province_code
+                  type: VARCHAR(20)
+              - column:
+                  name: province_name
+                  type: VARCHAR(120)
+              - column:
+                  name: ward_code
+                  type: VARCHAR(20)
+              - column:
+                  name: ward_name
+                  type: VARCHAR(150)
+              - column:
+                  name: street_detail
+                  type: VARCHAR(255)
+
+  # 2. Widen address_line to hold full composed "{streetDetail}, {wardName}, {provinceName}"
+  - changeSet:
+      id: 003-widen-user-addresses-address-line
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: user_addresses
+        - columnExists:
+            tableName: user_addresses
+            columnName: address_line
+      changes:
+        - modifyDataType:
+            tableName: user_addresses
+            columnName: address_line
+            newDataType: VARCHAR(500)
+
+  # 3. Composite index for province/ward filtering (shipping routing & analytics)
+  - changeSet:
+      id: 003-idx-user-addresses-province-ward
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: user_addresses
+        - not:
+            indexExists:
+              tableName: user_addresses
+              indexName: idx_user_addresses_province_ward
+      changes:
+        - createIndex:
+            tableName: user_addresses
+            indexName: idx_user_addresses_province_ward
+            columns:
+              - column:
+                  name: province_code
+              - column:
+                  name: ward_code

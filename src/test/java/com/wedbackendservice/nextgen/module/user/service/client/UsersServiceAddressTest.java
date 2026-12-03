@@ -79,13 +79,15 @@ class UsersServiceAddressTest {
   }
 
   @Test
-  void createAndUpdateAddress_RejectsIncompleteAddressMissingWard() {
+  void createAndUpdateAddress_RejectsIncompleteAddressMissingWardOrStreet() {
     when(userAddressRepository.countByUserId(105L)).thenReturn(0L);
     UserAddressRequest missingWardReq =
         UserAddressRequest.builder()
             .recipientName("Huyen")
             .phone("0987654321")
-            .addressLine("Số 17 Pasteur, TP. Đà Lạt, Lâm Đồng")
+            .provinceCode("01")
+            .provinceName("Thành phố Hà Nội")
+            .streetDetail("Số 17 Pasteur")
             .build();
 
     assertThatThrownBy(() -> usersService.createUserAddress(missingWardReq))
@@ -97,13 +99,17 @@ class UsersServiceAddressTest {
               assertThat(code.getHttpStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
             });
 
-    UserAddressRequest blankSegmentReq =
+    UserAddressRequest blankStreetReq =
         UserAddressRequest.builder()
             .recipientName("Huyen")
             .phone("0987654321")
-            .addressLine("Số 17 Pasteur,  , TP. Đà Lạt, Lâm Đồng")
+            .provinceCode("01")
+            .provinceName("Thành phố Hà Nội")
+            .wardCode("00001")
+            .wardName("Phường Phúc Xá")
+            .streetDetail(" , , ")
             .build();
-    assertThatThrownBy(() -> usersService.createUserAddress(blankSegmentReq))
+    assertThatThrownBy(() -> usersService.createUserAddress(blankStreetReq))
         .isInstanceOf(AppException.class)
         .satisfies(
             ex -> assertThat(((AppException) ex).getErrorCode()).isEqualTo(ErrorCode.INVALID_REQUEST));
@@ -114,7 +120,12 @@ class UsersServiceAddressTest {
             .user(currentUser)
             .recipientName("Huyen")
             .phone("0987654321")
-            .addressLine("Số 17 Pasteur, Phường 4, TP. Đà Lạt, Lâm Đồng")
+            .provinceCode("01")
+            .provinceName("Thành phố Hà Nội")
+            .wardCode("00001")
+            .wardName("Phường Phúc Xá")
+            .streetDetail("Số 17 Pasteur")
+            .addressLine("Số 17 Pasteur, Phường Phúc Xá, Thành phố Hà Nội")
             .isDefault(true)
             .build();
     when(userAddressRepository.findByAddressIdAndUserId(21L, 105L))
@@ -128,13 +139,17 @@ class UsersServiceAddressTest {
   }
 
   @Test
-  void createAndUpdateAddress_NormalizesAndSavesCompleteFourPartAddress() {
+  void createAndUpdateAddress_NormalizesStreetAndComposesTwoTierAddressLine() {
     when(userAddressRepository.countByUserId(105L)).thenReturn(1L);
     UserAddressRequest validReq =
         UserAddressRequest.builder()
             .recipientName(" Huyen ")
             .phone(" 0987654321 ")
-            .addressLine(" Số 17 Pasteur ,  Phường 4 , TP. Đà Lạt , Lâm Đồng ")
+            .provinceCode(" 01 ")
+            .provinceName(" Thành phố Hà Nội ")
+            .wardCode(" 00001 ")
+            .wardName(" Phường Phúc Xá ")
+            .streetDetail(" Số 17 Pasteur , , Ngõ 2 ")
             .isDefault(false)
             .build();
 
@@ -144,7 +159,12 @@ class UsersServiceAddressTest {
             .user(currentUser)
             .recipientName("Huyen")
             .phone("0987654321")
-            .addressLine("Số 17 Pasteur, Phường 4, TP. Đà Lạt, Lâm Đồng")
+            .provinceCode("01")
+            .provinceName("Thành phố Hà Nội")
+            .wardCode("00001")
+            .wardName("Phường Phúc Xá")
+            .streetDetail("Số 17 Pasteur, Ngõ 2")
+            .addressLine("Số 17 Pasteur, Ngõ 2, Phường Phúc Xá, Thành phố Hà Nội")
             .isDefault(false)
             .build();
     when(userAddressRepository.save(any(UserAddress.class))).thenReturn(saved);
@@ -152,17 +172,25 @@ class UsersServiceAddressTest {
         .thenReturn(
             CreateAddressResponse.builder()
                 .addressId(22L)
+                .provinceCode(saved.getProvinceCode())
+                .provinceName(saved.getProvinceName())
+                .wardCode(saved.getWardCode())
+                .wardName(saved.getWardName())
+                .streetDetail(saved.getStreetDetail())
                 .addressLine(saved.getAddressLine())
                 .build());
 
     CreateAddressResponse createRes = usersService.createUserAddress(validReq);
     assertThat(createRes.getAddressLine())
-        .isEqualTo("Số 17 Pasteur, Phường 4, TP. Đà Lạt, Lâm Đồng");
+        .isEqualTo("Số 17 Pasteur, Ngõ 2, Phường Phúc Xá, Thành phố Hà Nội");
+    assertThat(createRes.getProvinceCode()).isEqualTo("01");
+    assertThat(createRes.getWardCode()).isEqualTo("00001");
 
     ArgumentCaptor<UserAddress> captor = ArgumentCaptor.forClass(UserAddress.class);
     verify(userAddressRepository).save(captor.capture());
+    assertThat(captor.getValue().getStreetDetail()).isEqualTo("Số 17 Pasteur, Ngõ 2");
     assertThat(captor.getValue().getAddressLine())
-        .isEqualTo("Số 17 Pasteur, Phường 4, TP. Đà Lạt, Lâm Đồng");
+        .isEqualTo("Số 17 Pasteur, Ngõ 2, Phường Phúc Xá, Thành phố Hà Nội");
 
     when(userAddressRepository.findByAddressIdAndUserId(22L, 105L))
         .thenReturn(Optional.of(saved));
@@ -170,12 +198,17 @@ class UsersServiceAddressTest {
         .thenReturn(
             UserAddressItemResponse.builder()
                 .addressId(22L)
+                .provinceCode(saved.getProvinceCode())
+                .provinceName(saved.getProvinceName())
+                .wardCode(saved.getWardCode())
+                .wardName(saved.getWardName())
+                .streetDetail(saved.getStreetDetail())
                 .addressLine(saved.getAddressLine())
                 .build());
 
     UserAddressItemResponse updateRes = usersService.updateUserAddress(22L, validReq);
     assertThat(updateRes.getAddressLine())
-        .isEqualTo("Số 17 Pasteur, Phường 4, TP. Đà Lạt, Lâm Đồng");
+        .isEqualTo("Số 17 Pasteur, Ngõ 2, Phường Phúc Xá, Thành phố Hà Nội");
   }
 
   @Test

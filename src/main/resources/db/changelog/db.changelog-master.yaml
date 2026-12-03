@@ -11,3 +11,5 @@ databaseChangeLog:
       file: db/changelog/changes/001-baseline-tables.yaml
   - include:
       file: db/changelog/changes/002-schema-hardening-and-indexes.yaml
+  - include:
+      file: db/changelog/changes/003-user-addresses-2tier-fields.yaml
