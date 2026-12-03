@@ -6,6 +6,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 import com.wedbackendservice.nextgen.core.config.BankTransferConfig;
+import com.wedbackendservice.nextgen.core.event.saga.KafkaTopics;
+import com.wedbackendservice.nextgen.core.event.saga.PaymentResultEvent;
 import com.wedbackendservice.nextgen.core.exception.AppException;
 import com.wedbackendservice.nextgen.core.exception.ErrorCode;
 import com.wedbackendservice.nextgen.core.outbox.service.OutboxService;
@@ -79,7 +81,8 @@ class PaymentServiceTest {
             .user(customerUser)
             .totalAmount(BigDecimal.valueOf(250000))
             .finalAmount(BigDecimal.valueOf(250000))
-            .status("PENDING")
+            .status(OrderStatus.PENDING_PAYMENT.name())
+            .paymentMethod(PaymentMethod.BANK_TRANSFER.name())
             .paymentStatus("PENDING")
             .build();
     samplePayment =
@@ -135,7 +138,7 @@ class PaymentServiceTest {
   @Test
   void createPaymentIntent_cod_rejected() {
     when(securityHelper.getCurrentUser()).thenReturn(customerUser);
-    when(orderRepository.findById(10L)).thenReturn(Optional.of(sampleOrder));
+    when(orderRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(sampleOrder));
 
     CreatePaymentIntentRequest request =
         CreatePaymentIntentRequest.builder().orderId(10L).paymentMethod(PaymentMethod.COD).build();
@@ -143,6 +146,58 @@ class PaymentServiceTest {
     assertThatThrownBy(() -> paymentService.createPaymentIntent(request))
         .isInstanceOf(AppException.class)
         .hasMessageContaining("COD");
+  }
+
+  @Test
+  void createPaymentIntent_codOrderWithBankTransferRequest_rejected() {
+    when(securityHelper.getCurrentUser()).thenReturn(customerUser);
+    Order codOrder =
+        Order.builder()
+            .orderId(18L)
+            .orderCode("ORD108")
+            .user(customerUser)
+            .status(OrderStatus.PENDING_PAYMENT.name())
+            .paymentMethod(PaymentMethod.COD.name())
+            .paymentStatus("UNPAID")
+            .finalAmount(BigDecimal.valueOf(200000))
+            .build();
+    when(orderRepository.findByIdForUpdate(18L)).thenReturn(Optional.of(codOrder));
+
+    CreatePaymentIntentRequest request =
+        CreatePaymentIntentRequest.builder()
+            .orderId(18L)
+            .paymentMethod(PaymentMethod.BANK_TRANSFER)
+            .build();
+
+    assertThatThrownBy(() -> paymentService.createPaymentIntent(request))
+        .isInstanceOf(AppException.class)
+        .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_REQUEST);
+  }
+
+  @Test
+  void createPaymentIntent_confirmedOrder_rejected() {
+    when(securityHelper.getCurrentUser()).thenReturn(customerUser);
+    Order confirmedOrder =
+        Order.builder()
+            .orderId(19L)
+            .orderCode("ORD109")
+            .user(customerUser)
+            .status(OrderStatus.CONFIRMED.name())
+            .paymentMethod(PaymentMethod.BANK_TRANSFER.name())
+            .paymentStatus("UNPAID")
+            .finalAmount(BigDecimal.valueOf(200000))
+            .build();
+    when(orderRepository.findByIdForUpdate(19L)).thenReturn(Optional.of(confirmedOrder));
+
+    CreatePaymentIntentRequest request =
+        CreatePaymentIntentRequest.builder()
+            .orderId(19L)
+            .paymentMethod(PaymentMethod.BANK_TRANSFER)
+            .build();
+
+    assertThatThrownBy(() -> paymentService.createPaymentIntent(request))
+        .isInstanceOf(AppException.class)
+        .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_REQUEST);
   }
 
   @Test
@@ -162,7 +217,7 @@ class PaymentServiceTest {
             .finalAmount(BigDecimal.valueOf(500000))
             .createdAt(java.time.LocalDateTime.now().minusMinutes(31))
             .build();
-    when(orderRepository.findById(11L)).thenReturn(Optional.of(expiredOrder));
+    when(orderRepository.findByIdForUpdate(11L)).thenReturn(Optional.of(expiredOrder));
 
     CreatePaymentIntentRequest request =
         CreatePaymentIntentRequest.builder()
@@ -198,7 +253,7 @@ class PaymentServiceTest {
             .finalAmount(BigDecimal.valueOf(500000))
             .createdAt(java.time.LocalDateTime.now())
             .build();
-    when(orderRepository.findById(12L)).thenReturn(Optional.of(btOrder));
+    when(orderRepository.findByIdForUpdate(12L)).thenReturn(Optional.of(btOrder));
     when(paymentRepository.findFirstByOrder_OrderIdOrderByCreatedAtDesc(12L))
         .thenReturn(Optional.empty());
     when(paymentRepository.save(any(Payment.class)))
@@ -249,6 +304,7 @@ class PaymentServiceTest {
 
     when(securityHelper.getCurrentUser()).thenReturn(customerUser);
     when(paymentRepository.findById(202L)).thenReturn(Optional.of(payment));
+    when(orderRepository.findByIdForUpdate(13L)).thenReturn(Optional.of(btOrder));
 
     SimulateCallbackResponse response = paymentService.simulateFailure(202L, "Khách hủy");
 
@@ -335,6 +391,7 @@ class PaymentServiceTest {
 
     when(securityHelper.getCurrentUser()).thenReturn(customerUser);
     when(paymentRepository.findById(204L)).thenReturn(Optional.of(payment));
+    when(orderRepository.findByIdForUpdate(15L)).thenReturn(Optional.of(paidOrder));
 
     assertThatThrownBy(() -> paymentService.simulateFailure(204L, "Hủy"))
         .isInstanceOf(AppException.class)
@@ -365,7 +422,7 @@ class PaymentServiceTest {
             .createdAt(java.time.LocalDateTime.now().minusMinutes(25))
             .build();
 
-    when(orderRepository.findById(16L)).thenReturn(Optional.of(btOrder));
+    when(orderRepository.findByIdForUpdate(16L)).thenReturn(Optional.of(btOrder));
     when(bankTransferConfig.getExpireMinutes()).thenReturn(20);
     when(bankTransferConfig.isConfigured()).thenReturn(true);
     when(bankTransferConfig.getBankName()).thenReturn("MBBank");
@@ -418,5 +475,84 @@ class PaymentServiceTest {
     assertThatThrownBy(() -> paymentService.simulateCallback(request))
         .isInstanceOf(AppException.class)
         .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_REQUEST);
+  }
+
+  @Test
+  void simulateCallback_rejectsConfirmedOrder() {
+    Order order =
+        Order.builder()
+            .orderId(20L)
+            .orderCode("ORD120")
+            .status(OrderStatus.CONFIRMED.name())
+            .paymentStatus("UNPAID")
+            .build();
+    Payment payment =
+        Payment.builder()
+            .paymentId(207L)
+            .order(order)
+            .transactionRef("PAY-CONF-01")
+            .amount(BigDecimal.valueOf(100000))
+            .status(PaymentStatus.PENDING.name())
+            .build();
+
+    when(securityHelper.authenticateAdmin()).thenReturn(adminUser);
+    when(paymentRepository.findByTransactionRef("PAY-CONF-01")).thenReturn(Optional.of(payment));
+    when(orderRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(order));
+
+    SimulateCallbackRequest request =
+        SimulateCallbackRequest.builder()
+            .transactionRef("PAY-CONF-01")
+            .amount(BigDecimal.valueOf(100000))
+            .success(true)
+            .build();
+
+    assertThatThrownBy(() -> paymentService.simulateCallback(request))
+        .isInstanceOf(AppException.class)
+        .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_REQUEST);
+  }
+
+  @Test
+  void simulateSuccess_rejectsPendingOrder_andEmitsPaymentResultEventWhenPendingPayment() {
+    paymentService.setPaymentDemoEnabled(true);
+    Order pendingOrder =
+        Order.builder()
+            .orderId(21L)
+            .orderCode("ORD121")
+            .user(customerUser)
+            .status(OrderStatus.PENDING.name())
+            .paymentMethod(PaymentMethod.BANK_TRANSFER.name())
+            .paymentStatus("UNPAID")
+            .build();
+    Payment pendingPayment =
+        Payment.builder()
+            .paymentId(208L)
+            .order(pendingOrder)
+            .paymentMethod("BANK_TRANSFER")
+            .amount(BigDecimal.valueOf(150000))
+            .transactionRef("PAY-PEND-01")
+            .status(PaymentStatus.PENDING.name())
+            .build();
+
+    when(securityHelper.getCurrentUser()).thenReturn(customerUser);
+    when(paymentRepository.findById(208L)).thenReturn(Optional.of(pendingPayment));
+    when(orderRepository.findByIdForUpdate(21L)).thenReturn(Optional.of(pendingOrder));
+
+    assertThatThrownBy(() -> paymentService.simulateSuccess(208L))
+        .isInstanceOf(AppException.class)
+        .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_REQUEST);
+
+    pendingOrder.setStatus(OrderStatus.PENDING_PAYMENT.name());
+    when(bankTransferConfig.getExpireMinutes()).thenReturn(30);
+
+    SimulateCallbackResponse response = paymentService.simulateSuccess(208L);
+
+    assertThat(response.getStatus()).isEqualTo(PaymentStatus.SUCCESS.name());
+    verify(outboxService)
+        .saveEvent(
+            eq("PAYMENT"),
+            eq("ORD121"),
+            eq("PaymentSucceeded"),
+            eq(KafkaTopics.PAYMENT_EVENTS),
+            any(PaymentResultEvent.class));
   }
 }

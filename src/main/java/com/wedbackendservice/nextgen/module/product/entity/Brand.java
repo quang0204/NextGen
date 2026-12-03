@@ -16,7 +16,9 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Table(name = "brands")
+@Table(
+    name = "brands",
+    uniqueConstraints = {@UniqueConstraint(name = "uk_brands_slug", columnNames = "slug")})
 @EntityListeners(AuditingEntityListener.class)
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class Brand {
@@ -29,6 +31,7 @@ public class Brand {
   @Column(name = "logo_url", columnDefinition = "TEXT")
   String logoUrl;
 
+  @Column(unique = true)
   String slug;
   String description;
 

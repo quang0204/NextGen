@@ -40,7 +40,7 @@ class OutboxPublisherSchedulerTest {
             .build();
     when(outboxEventRepository.findByStatusOrderByCreatedAtAsc("PENDING", PageRequest.of(0, 50)))
         .thenReturn(List.of(evt));
-    when(outboxEventRepository.claimEventAtomic(1L)).thenReturn(0);
+    when(outboxEventRepository.claimEventAtomic(eq(1L), any(LocalDateTime.class))).thenReturn(0);
 
     scheduler.publishPendingOutboxEvents();
 
@@ -62,7 +62,7 @@ class OutboxPublisherSchedulerTest {
             .build();
     when(outboxEventRepository.findByStatusOrderByCreatedAtAsc("PENDING", PageRequest.of(0, 50)))
         .thenReturn(List.of(evt));
-    when(outboxEventRepository.claimEventAtomic(2L)).thenReturn(1);
+    when(outboxEventRepository.claimEventAtomic(eq(2L), any(LocalDateTime.class))).thenReturn(1);
     when(kafkaTemplate.send("order-topic", "DH-2", "{}"))
         .thenReturn(CompletableFuture.completedFuture(null));
 
@@ -95,8 +95,8 @@ class OutboxPublisherSchedulerTest {
             .build();
     when(outboxEventRepository.findByStatusOrderByCreatedAtAsc("PENDING", PageRequest.of(0, 50)))
         .thenReturn(List.of(evt1, evt2));
-    when(outboxEventRepository.claimEventAtomic(3L)).thenReturn(1);
-    when(outboxEventRepository.claimEventAtomic(4L)).thenReturn(1);
+    when(outboxEventRepository.claimEventAtomic(eq(3L), any(LocalDateTime.class))).thenReturn(1);
+    when(outboxEventRepository.claimEventAtomic(eq(4L), any(LocalDateTime.class))).thenReturn(1);
     when(kafkaTemplate.send(eq("order-topic"), any(), eq("{}")))
         .thenReturn(CompletableFuture.failedFuture(new RuntimeException("Kafka unavailable")));
 

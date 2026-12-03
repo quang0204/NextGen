@@ -28,7 +28,10 @@ public class AuditLog {
   String action;
   String entityName;
   Long entityId;
+  @Column(columnDefinition = "TEXT")
   String oldValue;
+
+  @Column(columnDefinition = "TEXT")
   String newValue;
 
   @CreatedDate LocalDateTime createdAt;

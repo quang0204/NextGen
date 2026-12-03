@@ -15,7 +15,11 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Table(name = "reviews")
+@Table(
+    name = "reviews",
+    uniqueConstraints = {
+      @UniqueConstraint(name = "uk_reviews_order_item", columnNames = "order_item_order_item_id")
+    })
 @EntityListeners(AuditingEntityListener.class)
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class Review {
@@ -29,10 +33,14 @@ public class Review {
   @Column(nullable = false)
   Integer rating;
 
+  @Column(columnDefinition = "TEXT")
   String comment;
+
   Boolean isVerifiedPurchase;
 
   @Builder.Default String status = "VISIBLE";
+
+  @Column(columnDefinition = "TEXT")
   String reply;
   LocalDateTime repliedAt;
 

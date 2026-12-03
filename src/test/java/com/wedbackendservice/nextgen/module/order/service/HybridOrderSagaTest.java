@@ -336,15 +336,16 @@ class HybridOrderSagaTest {
             .holdMinutes(0)
             .items(List.of())
             .build();
-    when(inboxService.isAlreadyProcessed(event.getEventId(), "nextgen-inventory-saga"))
-        .thenReturn(false);
+    when(inboxService.claimEvent(
+            event.getEventId(), "nextgen-inventory-saga", "OrderCreatedSync", "DH-701"))
+        .thenReturn(true);
 
     inventorySagaListener.handleOrderCreated(objectMapper.writeValueAsString(event));
 
     verify(inventoryService, never()).reserveStockForOrder(any(), any(), anyInt());
     verify(outboxService, never()).saveEvent(any(), any(), any(), any(), any());
     verify(inboxService)
-        .markAsProcessed(
+        .claimEvent(
             event.getEventId(), "nextgen-inventory-saga", "OrderCreatedSync", "DH-701");
   }
 
@@ -362,8 +363,9 @@ class HybridOrderSagaTest {
                 List.of(
                     OrderCreatedEvent.OrderItemDto.builder().variantId(101L).quantity(1).build()))
             .build();
-    when(inboxService.isAlreadyProcessed(event.getEventId(), "nextgen-inventory-saga"))
-        .thenReturn(false);
+    when(inboxService.claimEvent(
+            event.getEventId(), "nextgen-inventory-saga", "OrderCreated", "DH-702"))
+        .thenReturn(true);
     when(inventoryService.reserveStockForOrder(eq(702L), anyList(), eq(0))).thenReturn(true);
 
     inventorySagaListener.handleOrderCreated(objectMapper.writeValueAsString(event));
@@ -398,8 +400,9 @@ class HybridOrderSagaTest {
             .items(List.of())
             .build();
 
-    when(inboxService.isAlreadyProcessed(event.getEventId(), "nextgen-payment-saga"))
-        .thenReturn(false);
+    when(inboxService.claimEvent(
+            event.getEventId(), "nextgen-payment-saga", "StockReserved", "DH-801"))
+        .thenReturn(true);
     when(orderRepository.findById(801L)).thenReturn(Optional.of(order));
     when(paymentRepository.existsByOrder_OrderId(801L)).thenReturn(true);
 
@@ -433,8 +436,9 @@ class HybridOrderSagaTest {
             .success(true)
             .build();
 
-    when(inboxService.isAlreadyProcessed(event.getEventId(), "nextgen-order-saga"))
-        .thenReturn(false);
+    when(inboxService.claimEvent(
+            event.getEventId(), "nextgen-order-saga", "PaymentResult", "DH-901"))
+        .thenReturn(true);
     when(orderRepository.findById(901L)).thenReturn(Optional.of(pendingOrder));
 
     orderSagaListener.handlePaymentResult(objectMapper.writeValueAsString(event));
@@ -458,8 +462,9 @@ class HybridOrderSagaTest {
             .paymentMethod("COD")
             .success(true)
             .build();
-    when(inboxService.isAlreadyProcessed(dupEvent.getEventId(), "nextgen-order-saga"))
-        .thenReturn(false);
+    when(inboxService.claimEvent(
+            dupEvent.getEventId(), "nextgen-order-saga", "PaymentResult", "DH-902"))
+        .thenReturn(true);
     when(orderRepository.findById(902L)).thenReturn(Optional.of(alreadyFinalized));
 
     orderSagaListener.handlePaymentResult(objectMapper.writeValueAsString(dupEvent));
@@ -476,9 +481,10 @@ class HybridOrderSagaTest {
             .orderCode("DH-950")
             .user(customer)
             .status(OrderStatus.PENDING.name())
+            .paymentMethod(PaymentMethod.BANK_TRANSFER.name())
             .paymentStatus(PaymentStatus.UNPAID.name())
             .build();
-    when(orderRepository.findById(950L)).thenReturn(Optional.of(pendingOrder));
+    when(orderRepository.findByIdForUpdate(950L)).thenReturn(Optional.of(pendingOrder));
 
     var req =
         com.wedbackendservice.nextgen.module.payment.dto.client.request.CreatePaymentIntentRequest
@@ -512,10 +518,18 @@ class HybridOrderSagaTest {
             .build();
     String createdPayload = objectMapper.writeValueAsString(createdEvent);
 
-    when(inboxService.isAlreadyProcessed(createdEvent.getEventId(), "nextgen-cart-cleanup"))
-        .thenReturn(false);
-    when(inboxService.isAlreadyProcessed(createdEvent.getEventId(), "nextgen-notification-events"))
-        .thenReturn(false);
+    when(inboxService.claimEvent(
+            createdEvent.getEventId(),
+            "nextgen-cart-cleanup",
+            "OrderCreatedCartCleanup",
+            "DH-960"))
+        .thenReturn(true);
+    when(inboxService.claimEvent(
+            createdEvent.getEventId(),
+            "nextgen-notification-events",
+            "OrderCreatedNotification",
+            "DH-960"))
+        .thenReturn(true);
 
     cartEventListener.handleOrderCreated(createdPayload);
     notificationEventListener.handleOrderCreated(createdPayload);
@@ -525,10 +539,13 @@ class HybridOrderSagaTest {
         .sendNotification(
             eq(1L), eq(960L), eq("Đơn hàng đang chờ thanh toán"), contains("30 phút"));
     verify(inboxService)
-        .markAsProcessed(
-            createdEvent.getEventId(), "nextgen-cart-cleanup", "OrderCreatedCartCleanup", "DH-960");
+        .claimEvent(
+            createdEvent.getEventId(),
+            "nextgen-cart-cleanup",
+            "OrderCreatedCartCleanup",
+            "DH-960");
     verify(inboxService)
-        .markAsProcessed(
+        .claimEvent(
             createdEvent.getEventId(),
             "nextgen-notification-events",
             "OrderCreatedNotification",
@@ -542,8 +559,9 @@ class HybridOrderSagaTest {
                 "orderCode", "DH-960",
                 "userId", 1L,
                 "cancelReason", "Hết hạn QR"));
-    when(inboxService.isAlreadyProcessed("evt-cancel-1", "nextgen-notification-events"))
-        .thenReturn(false);
+    when(inboxService.claimEvent(
+            "evt-cancel-1", "nextgen-notification-events", "OrderCancelledNotification", "DH-960"))
+        .thenReturn(true);
 
     notificationEventListener.handleOrderCancelled(cancelPayload);
 
@@ -595,8 +613,12 @@ class HybridOrderSagaTest {
                 List.of(
                     OrderCreatedEvent.OrderItemDto.builder().variantId(101L).quantity(1).build()))
             .build();
-    when(inboxService.isAlreadyProcessed(buyNowSyncEvent.getEventId(), "nextgen-cart-cleanup"))
-        .thenReturn(false);
+    when(inboxService.claimEvent(
+            buyNowSyncEvent.getEventId(),
+            "nextgen-cart-cleanup",
+            "OrderCreatedCartCleanup",
+            "DH-980"))
+        .thenReturn(true);
 
     cartEventListener.handleOrderCreated(objectMapper.writeValueAsString(buyNowSyncEvent));
     verify(cartPort, never()).clearCartItems(any(), any());
@@ -612,8 +634,12 @@ class HybridOrderSagaTest {
                 List.of(
                     OrderCreatedEvent.OrderItemDto.builder().variantId(102L).quantity(1).build()))
             .build();
-    when(inboxService.isAlreadyProcessed(asyncCartEvent.getEventId(), "nextgen-cart-cleanup"))
-        .thenReturn(false);
+    when(inboxService.claimEvent(
+            asyncCartEvent.getEventId(),
+            "nextgen-cart-cleanup",
+            "OrderCreatedCartCleanup",
+            "DH-981"))
+        .thenReturn(true);
 
     cartEventListener.handleOrderCreated(objectMapper.writeValueAsString(asyncCartEvent));
     verify(cartPort, never()).clearCartItems(any(), any());
@@ -627,16 +653,21 @@ class HybridOrderSagaTest {
             .buyNow(false)
             .items(asyncCartEvent.getItems())
             .build();
-    when(inboxService.isAlreadyProcessed(reservedEvent.getEventId(), "nextgen-cart-cleanup"))
-        .thenReturn(false);
+    when(inboxService.claimEvent(
+            reservedEvent.getEventId(),
+            "nextgen-cart-cleanup",
+            "StockReservedCartCleanup",
+            "DH-981"))
+        .thenReturn(true);
 
     cartEventListener.handleStockReserved(objectMapper.writeValueAsString(reservedEvent));
     verify(cartPort).clearCartItems(eq(1L), argThat(ids -> ids.contains(102L)));
   }
 
   @Test
-  void cartEventListener_rethrowsRuntimeException_andSkipsInvalidJson() throws Exception {
-    cartEventListener.handleOrderCreated("{invalid-json");
+  void cartEventListener_rethrowsRuntimeException_andThrowsOnInvalidJsonForDlq() throws Exception {
+    assertThatThrownBy(() -> cartEventListener.handleOrderCreated("{invalid-json"))
+        .isInstanceOf(IllegalStateException.class);
     verify(cartPort, never()).clearCartItems(any(), any());
 
     OrderCreatedEvent event =
@@ -650,8 +681,9 @@ class HybridOrderSagaTest {
                 List.of(
                     OrderCreatedEvent.OrderItemDto.builder().variantId(103L).quantity(1).build()))
             .build();
-    when(inboxService.isAlreadyProcessed(event.getEventId(), "nextgen-cart-cleanup"))
-        .thenReturn(false);
+    when(inboxService.claimEvent(
+            event.getEventId(), "nextgen-cart-cleanup", "OrderCreatedCartCleanup", "DH-982"))
+        .thenReturn(true);
     doThrow(new RuntimeException("DB down")).when(cartPort).clearCartItems(eq(1L), any());
 
     assertThatThrownBy(
@@ -680,9 +712,10 @@ class HybridOrderSagaTest {
             .message("Hết hàng")
             .build();
 
-    when(inboxService.isAlreadyProcessed(releasedEvent.getEventId(), "nextgen-order-cancel"))
-        .thenReturn(false);
-    when(orderRepository.findById(983L)).thenReturn(Optional.of(order));
+    when(inboxService.claimEvent(
+            releasedEvent.getEventId(), "nextgen-order-cancel", "StockReleased", "DH-983"))
+        .thenReturn(true);
+    when(orderRepository.findByIdForUpdate(983L)).thenReturn(Optional.of(order));
 
     orderSagaListener.handleStockReleased(objectMapper.writeValueAsString(releasedEvent));
 
@@ -690,5 +723,36 @@ class HybridOrderSagaTest {
     assertThat(order.getPaymentStatus()).isEqualTo(PaymentStatus.CANCELLED.name());
     verify(voucherPort).releaseVoucher(55L);
     verify(orderRepository).save(order);
+  }
+
+  @Test
+  void orderSagaListener_handleStockReleased_doesNotOverwriteConfirmedOrPaidOrder()
+      throws Exception {
+    Order confirmedOrder =
+        Order.builder()
+            .orderId(984L)
+            .orderCode("DH-984")
+            .status(OrderStatus.CONFIRMED.name())
+            .paymentStatus("PAID")
+            .build();
+    StockReleasedEvent releasedEvent =
+        StockReleasedEvent.builder()
+            .orderId(984L)
+            .orderCode("DH-984")
+            .success(true)
+            .message("Stale event")
+            .build();
+
+    when(inboxService.claimEvent(
+            releasedEvent.getEventId(), "nextgen-order-cancel", "StockReleased", "DH-984"))
+        .thenReturn(true);
+    when(orderRepository.findByIdForUpdate(984L)).thenReturn(Optional.of(confirmedOrder));
+
+    orderSagaListener.handleStockReleased(objectMapper.writeValueAsString(releasedEvent));
+
+    assertThat(confirmedOrder.getStatus()).isEqualTo(OrderStatus.CONFIRMED.name());
+    assertThat(confirmedOrder.getPaymentStatus()).isEqualTo("PAID");
+    verify(orderRepository, never()).save(confirmedOrder);
+    verify(voucherPort, never()).releaseVoucher(any());
   }
 }

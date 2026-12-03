@@ -1,0 +1,554 @@
+databaseChangeLog:
+  # 1. Add claimed_at to outbox_events if missing on pre-existing DBs
+  - changeSet:
+      id: 002-add-outbox-claimed-at
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: outbox_events
+        - not:
+            columnExists:
+              tableName: outbox_events
+              columnName: claimed_at
+      changes:
+        - addColumn:
+            tableName: outbox_events
+            columns:
+              - column:
+                  name: claimed_at
+                  type: DATETIME(6)
+
+  # 2. Widen long-text/JSON columns to TEXT on pre-existing DBs
+  - changeSet:
+      id: 002-widen-text-columns
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: products
+      changes:
+        - modifyDataType: { tableName: products, columnName: description, newDataType: "${text_type}" }
+        - modifyDataType: { tableName: return_requests, columnName: evidence_images, newDataType: "${text_type}" }
+        - modifyDataType: { tableName: audit_logs, columnName: old_value, newDataType: "${text_type}" }
+        - modifyDataType: { tableName: audit_logs, columnName: new_value, newDataType: "${text_type}" }
+        - modifyDataType: { tableName: faqs, columnName: question, newDataType: "${text_type}" }
+        - modifyDataType: { tableName: faqs, columnName: answer, newDataType: "${text_type}" }
+        - modifyDataType: { tableName: support_tickets, columnName: description, newDataType: "${text_type}" }
+        - modifyDataType: { tableName: support_tickets, columnName: resolution_note, newDataType: "${text_type}" }
+        - modifyDataType: { tableName: notifications, columnName: content, newDataType: "${text_type}" }
+        - modifyDataType: { tableName: reviews, columnName: comment, newDataType: "${text_type}" }
+        - modifyDataType: { tableName: reviews, columnName: reply, newDataType: "${text_type}" }
+        - modifyDataType: { tableName: orders, columnName: shipping_address, newDataType: "${text_type}" }
+        - modifyDataType: { tableName: orders, columnName: note, newDataType: "${text_type}" }
+        - modifyDataType: { tableName: orders, columnName: cancel_reason, newDataType: "${text_type}" }
+
+  # 3. Unique constraints
+  - changeSet:
+      id: 002-uk-users-email
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            indexExists:
+              tableName: users
+              indexName: uk_users_email
+      changes:
+        - addUniqueConstraint:
+            tableName: users
+            columnNames: email
+            constraintName: uk_users_email
+
+  - changeSet:
+      id: 002-dedupe-users-phone
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: users
+      changes:
+        - sql:
+            sql: >
+              UPDATE users
+              SET phone = CONCAT('09', LPAD(CAST(user_id AS CHAR), 8, '0'))
+              WHERE user_id IN (
+                SELECT dup_id FROM (
+                  SELECT u1.user_id AS dup_id
+                  FROM users u1
+                  INNER JOIN users u2 ON u1.phone = u2.phone AND u1.user_id > u2.user_id
+                  WHERE u1.phone IS NOT NULL
+                ) t
+              );
+        - sql:
+            sql: >
+              UPDATE payments
+              SET transaction_ref = NULL
+              WHERE transaction_ref = '';
+
+  - changeSet:
+      id: 002-uk-users-phone
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            indexExists:
+              tableName: users
+              indexName: uk_users_phone
+      changes:
+        - addUniqueConstraint:
+            tableName: users
+            columnNames: phone
+            constraintName: uk_users_phone
+
+  - changeSet:
+      id: 002-uk-inbox-event-consumer
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            indexExists:
+              tableName: inbox_events
+              indexName: uk_inbox_event_consumer
+      changes:
+        - addUniqueConstraint:
+            tableName: inbox_events
+            columnNames: event_id, consumer_group
+            constraintName: uk_inbox_event_consumer
+
+  - changeSet:
+      id: 002-uk-product-variants-sku
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            indexExists:
+              tableName: product_variants
+              indexName: uk_product_variants_sku
+      changes:
+        - addUniqueConstraint:
+            tableName: product_variants
+            columnNames: sku
+            constraintName: uk_product_variants_sku
+
+  - changeSet:
+      id: 002-uk-products-slug
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            indexExists:
+              tableName: products
+              indexName: uk_products_slug
+      changes:
+        - addUniqueConstraint:
+            tableName: products
+            columnNames: slug
+            constraintName: uk_products_slug
+
+  - changeSet:
+      id: 002-uk-categories-slug
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            indexExists:
+              tableName: categories
+              indexName: uk_categories_slug
+      changes:
+        - addUniqueConstraint:
+            tableName: categories
+            columnNames: slug
+            constraintName: uk_categories_slug
+
+  - changeSet:
+      id: 002-uk-brands-slug
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            indexExists:
+              tableName: brands
+              indexName: uk_brands_slug
+      changes:
+        - addUniqueConstraint:
+            tableName: brands
+            columnNames: slug
+            constraintName: uk_brands_slug
+
+  - changeSet:
+      id: 002-uk-vouchers-code
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            indexExists:
+              tableName: vouchers
+              indexName: uk_vouchers_code
+      changes:
+        - addUniqueConstraint:
+            tableName: vouchers
+            columnNames: voucher_code
+            constraintName: uk_vouchers_code
+
+  - changeSet:
+      id: 002-uk-payments-transaction-ref
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            indexExists:
+              tableName: payments
+              indexName: uk_payments_transaction_ref
+      changes:
+        - addUniqueConstraint:
+            tableName: payments
+            columnNames: transaction_ref
+            constraintName: uk_payments_transaction_ref
+
+  - changeSet:
+      id: 002-uk-reviews-order-item
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            indexExists:
+              tableName: reviews
+              indexName: uk_reviews_order_item
+      changes:
+        - addUniqueConstraint:
+            tableName: reviews
+            columnNames: order_item_order_item_id
+            constraintName: uk_reviews_order_item
+
+  - changeSet:
+      id: 002-uk-cart-items-cart-variant
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            indexExists:
+              tableName: cart_items
+              indexName: uk_cart_items_cart_variant
+      changes:
+        - addUniqueConstraint:
+            tableName: cart_items
+            columnNames: cart_cart_id, variant_variant_id
+            constraintName: uk_cart_items_cart_variant
+
+  - changeSet:
+      id: 002-uk-wishlists-user-product
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            indexExists:
+              tableName: wishlists
+              indexName: uk_wishlists_user_product
+      changes:
+        - addUniqueConstraint:
+            tableName: wishlists
+            columnNames: user_user_id, product_product_id
+            constraintName: uk_wishlists_user_product
+
+  - changeSet:
+      id: 002-uk-promotion-variants-promo-variant
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            indexExists:
+              tableName: promotion_variants
+              indexName: uk_promotion_variants_promo_variant
+      changes:
+        - addUniqueConstraint:
+            tableName: promotion_variants
+            columnNames: promotion_promotion_id, variant_variant_id
+            constraintName: uk_promotion_variants_promo_variant
+
+  # 4. Production indexes
+  - changeSet:
+      id: 002-idx-inbox-event-id
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            indexExists:
+              tableName: inbox_events
+              indexName: idx_inbox_event_id
+      changes:
+        - createIndex:
+            tableName: inbox_events
+            indexName: idx_inbox_event_id
+            columns:
+              - column: { name: event_id }
+
+  - changeSet:
+      id: 002-idx-outbox-status-created
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            indexExists:
+              tableName: outbox_events
+              indexName: idx_outbox_status_created
+      changes:
+        - createIndex:
+            tableName: outbox_events
+            indexName: idx_outbox_status_created
+            columns:
+              - column: { name: status }
+              - column: { name: created_at }
+
+  - changeSet:
+      id: 002-idx-orders-user-created
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            indexExists:
+              tableName: orders
+              indexName: idx_orders_user_created
+      changes:
+        - createIndex:
+            tableName: orders
+            indexName: idx_orders_user_created
+            columns:
+              - column: { name: user_user_id }
+              - column: { name: created_at }
+
+  - changeSet:
+      id: 002-idx-orders-order-code
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            indexExists:
+              tableName: orders
+              indexName: idx_orders_order_code
+      changes:
+        - createIndex:
+            tableName: orders
+            indexName: idx_orders_order_code
+            columns:
+              - column: { name: order_code }
+
+  - changeSet:
+      id: 002-idx-orders-status-created
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            indexExists:
+              tableName: orders
+              indexName: idx_orders_status_created
+      changes:
+        - createIndex:
+            tableName: orders
+            indexName: idx_orders_status_created
+            columns:
+              - column: { name: status }
+              - column: { name: created_at }
+
+  - changeSet:
+      id: 002-idx-orders-status-payment-created
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            indexExists:
+              tableName: orders
+              indexName: idx_orders_status_payment_created
+      changes:
+        - createIndex:
+            tableName: orders
+            indexName: idx_orders_status_payment_created
+            columns:
+              - column: { name: status }
+              - column: { name: payment_status }
+              - column: { name: created_at }
+
+  - changeSet:
+      id: 002-idx-shipments-tracking-number
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            indexExists:
+              tableName: shipments
+              indexName: idx_shipments_tracking_number
+      changes:
+        - createIndex:
+            tableName: shipments
+            indexName: idx_shipments_tracking_number
+            columns:
+              - column: { name: tracking_number }
+
+  - changeSet:
+      id: 002-idx-shipments-shipping-status
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            indexExists:
+              tableName: shipments
+              indexName: idx_shipments_shipping_status
+      changes:
+        - createIndex:
+            tableName: shipments
+            indexName: idx_shipments_shipping_status
+            columns:
+              - column: { name: shipping_status }
+
+  - changeSet:
+      id: 002-idx-products-status-category-created
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            indexExists:
+              tableName: products
+              indexName: idx_products_status_category_created
+      changes:
+        - createIndex:
+            tableName: products
+            indexName: idx_products_status_category_created
+            columns:
+              - column: { name: status }
+              - column: { name: category_category_id }
+              - column: { name: created_at }
+
+  - changeSet:
+      id: 002-idx-product-variants-product-status
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            indexExists:
+              tableName: product_variants
+              indexName: idx_product_variants_product_status
+      changes:
+        - createIndex:
+            tableName: product_variants
+            indexName: idx_product_variants_product_status
+            columns:
+              - column: { name: product_product_id }
+              - column: { name: status }
+
+  - changeSet:
+      id: 002-idx-reviews-status-created
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            indexExists:
+              tableName: reviews
+              indexName: idx_reviews_status_created
+      changes:
+        - createIndex:
+            tableName: reviews
+            indexName: idx_reviews_status_created
+            columns:
+              - column: { name: status }
+              - column: { name: created_at }
+
+  - changeSet:
+      id: 002-idx-notifications-user-read-created
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            indexExists:
+              tableName: notifications
+              indexName: idx_notifications_user_read_created
+      changes:
+        - createIndex:
+            tableName: notifications
+            indexName: idx_notifications_user_read_created
+            columns:
+              - column: { name: user_user_id }
+              - column: { name: is_read }
+              - column: { name: created_at }
+
+  - changeSet:
+      id: 002-idx-audit-logs-created-at
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            indexExists:
+              tableName: audit_logs
+              indexName: idx_audit_logs_created_at
+      changes:
+        - createIndex:
+            tableName: audit_logs
+            indexName: idx_audit_logs_created_at
+            columns:
+              - column: { name: created_at }
+
+  - changeSet:
+      id: 002-idx-audit-logs-entity
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            indexExists:
+              tableName: audit_logs
+              indexName: idx_audit_logs_entity
+      changes:
+        - createIndex:
+            tableName: audit_logs
+            indexName: idx_audit_logs_entity
+            columns:
+              - column: { name: entity_name }
+              - column: { name: entity_id }
+
+  - changeSet:
+      id: 002-idx-payments-order-created
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            indexExists:
+              tableName: payments
+              indexName: idx_payments_order_created
+      changes:
+        - createIndex:
+            tableName: payments
+            indexName: idx_payments_order_created
+            columns:
+              - column: { name: order_order_id }
+              - column: { name: created_at }
+
+  - changeSet:
+      id: 002-idx-stock-res-order-status
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            indexExists:
+              tableName: stock_reservations
+              indexName: idx_stock_res_order_status
+      changes:
+        - createIndex:
+            tableName: stock_reservations
+            indexName: idx_stock_res_order_status
+            columns:
+              - column: { name: order_order_id }
+              - column: { name: status }
+
+  - changeSet:
+      id: 002-idx-stock-res-status-expires
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            indexExists:
+              tableName: stock_reservations
+              indexName: idx_stock_res_status_expires
+      changes:
+        - createIndex:
+            tableName: stock_reservations
+            indexName: idx_stock_res_status_expires
+            columns:
+              - column: { name: status }
+              - column: { name: expires_at }

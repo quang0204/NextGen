@@ -25,7 +25,7 @@ public class AdminPromotionsController {
    * API 6.2: [GET] /api/v1/admin/promotions — Quản lý chiến dịch khuyến mãi (Portal) (STAFF /
    * ADMIN)
    */
-  @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
+  @PreAuthorize("hasRole('ADMIN')")
   @GetMapping
   public ApiResponse<PageResponse<AdminPromotionItemResponse>> getAdminPromotions(
       @RequestParam(defaultValue = "1") int page,
@@ -40,7 +40,7 @@ public class AdminPromotionsController {
    * API 6.3: [POST] /api/v1/admin/promotions — Tạo mới chiến dịch Flash Sale kèm SKU & giá (STAFF /
    * ADMIN)
    */
-  @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
+  @PreAuthorize("hasRole('ADMIN')")
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
   public ApiResponse<CreatePromotionResponse> createPromotion(
@@ -53,7 +53,7 @@ public class AdminPromotionsController {
    * API 6.4: [PUT] /api/v1/admin/promotions/{id}/status — Cập nhật trạng thái chiến dịch khuyến mãi
    * (STAFF / ADMIN)
    */
-  @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
+  @PreAuthorize("hasRole('ADMIN')")
   @PutMapping("/{id:[0-9]+}/status")
   public ApiResponse<UpdatePromotionStatusResponse> updatePromotionStatus(
       @PathVariable Long id, @Valid @RequestBody UpdatePromotionStatusRequest request) {
@@ -62,7 +62,7 @@ public class AdminPromotionsController {
         promotionsService.updatePromotionStatus(id, request));
   }
 
-  @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
+  @PreAuthorize("hasRole('ADMIN')")
   @DeleteMapping("/{id:[0-9]+}")
   public ApiResponse<Void> deletePromotion(@PathVariable Long id) {
     promotionsService.deletePromotion(id);

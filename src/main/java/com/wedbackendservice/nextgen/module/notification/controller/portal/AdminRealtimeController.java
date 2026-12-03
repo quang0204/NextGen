@@ -1,6 +1,8 @@
 package com.wedbackendservice.nextgen.module.notification.controller.portal;
 
 import com.wedbackendservice.nextgen.core.realtime.PortalSseRegistry;
+import com.wedbackendservice.nextgen.core.security.SecurityHelper;
+import com.wedbackendservice.nextgen.module.user.entity.User;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -15,11 +17,13 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 public class AdminRealtimeController {
 
   private final PortalSseRegistry portalSseRegistry;
+  private final SecurityHelper securityHelper;
 
   /** Luồng SSE realtime cho Portal quản trị (STAFF / ADMIN) */
   @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
   @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
   public SseEmitter streamPortalEvents() {
-    return portalSseRegistry.subscribe();
+    User currentUser = securityHelper.authenticateStaffOrAdmin();
+    return portalSseRegistry.subscribe(currentUser.getUserId());
   }
 }

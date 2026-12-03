@@ -18,7 +18,9 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Table(name = "categories")
+@Table(
+    name = "categories",
+    uniqueConstraints = {@UniqueConstraint(name = "uk_categories_slug", columnNames = "slug")})
 @EntityListeners(AuditingEntityListener.class)
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class Category {
@@ -32,6 +34,8 @@ public class Category {
 
   String categoryName;
   String description;
+
+  @Column(unique = true)
   String slug;
 
   @JdbcTypeCode(SqlTypes.JSON)

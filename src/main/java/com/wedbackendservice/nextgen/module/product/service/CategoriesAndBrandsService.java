@@ -118,7 +118,7 @@ public class CategoriesAndBrandsService {
   /** API 3.3: Tạo mới danh mục sản phẩm (STAFF / ADMIN) */
   @Transactional
   public CategoryResponse createCategory(CategoryRequest request) {
-    User operator = securityHelper.getCurrentUser();
+    User operator = securityHelper.authenticateStaffOrAdmin();
 
     if (request.getName() == null || request.getName().trim().isBlank()) {
       throw new AppException(ErrorCode.INVALID_REQUEST, "Tên danh mục không được để trống");

@@ -15,7 +15,9 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Table(name = "products")
+@Table(
+    name = "products",
+    uniqueConstraints = {@UniqueConstraint(name = "uk_products_slug", columnNames = "slug")})
 @EntityListeners(AuditingEntityListener.class)
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class Product {
@@ -30,7 +32,11 @@ public class Product {
   Brand brand;
 
   String productName;
+
+  @Column(unique = true)
   String slug;
+
+  @Column(columnDefinition = "TEXT")
   String description;
   BigDecimal basePrice;
 

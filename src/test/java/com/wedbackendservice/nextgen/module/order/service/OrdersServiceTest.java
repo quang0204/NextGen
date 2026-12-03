@@ -292,4 +292,49 @@ class OrdersServiceTest {
 
     verify(ordersQueryService).getAdminOrders(1, 10, "ALL", "ALL", "DH-123", from, to);
   }
+
+  @Test
+  void ordersQueryService_getAdminOrders_includesAllPipelineStatusesAndCompletedRevenue() {
+    User staff = User.builder().userId(2L).fullName("Staff").role(Role.STAFF).build();
+    when(securityHelper.authenticateStaffOrAdmin()).thenReturn(staff);
+
+    ShipmentPort shipmentPort = new ShipmentPersistenceAdapter(shipmentRepository);
+    OrdersQueryService realQueryService =
+        new OrdersQueryService(
+            securityHelper,
+            orderRepository,
+            orderItemRepository,
+            orderStatusHistoryRepository,
+            shipmentPort,
+            returnRequestRepository,
+            orderMapper);
+
+    when(orderRepository.findAll(
+            any(org.springframework.data.jpa.domain.Specification.class),
+            any(org.springframework.data.domain.Pageable.class)))
+        .thenReturn(org.springframework.data.domain.Page.empty());
+    when(orderRepository.countGroupByStatus())
+        .thenReturn(
+            java.util.List.of(
+                new Object[] {"PENDING", 1L},
+                new Object[] {"WAITING_CONFIRMATION", 54L},
+                new Object[] {"CONFIRMED", 9L},
+                new Object[] {"PICKED_UP", 1L},
+                new Object[] {"DELIVERED", 1L},
+                new Object[] {"RETURNING", 1L},
+                new Object[] {"COMPLETED", 28L},
+                new Object[] {"CANCELLED", 25L}));
+    when(orderRepository.getCompletedOrderTotals())
+        .thenReturn(java.util.List.<Object[]>of(new Object[] {28L, BigDecimal.valueOf(611_262_000L)}));
+
+    var res = realQueryService.getAdminOrders(1, 50, "ALL", "ALL", null, null, null);
+
+    assertThat(res.getPipelineSummary().getPending()).isEqualTo(1L);
+    assertThat(res.getPipelineSummary().getPickedUp()).isEqualTo(1L);
+    assertThat(res.getPipelineSummary().getDelivered()).isEqualTo(1L);
+    assertThat(res.getPipelineSummary().getReturning()).isEqualTo(1L);
+    assertThat(res.getPipelineSummary().getTotalOrders()).isEqualTo(120L);
+    assertThat(res.getPipelineSummary().getCompletedRevenue())
+        .isEqualByComparingTo("611262000");
+  }
 }

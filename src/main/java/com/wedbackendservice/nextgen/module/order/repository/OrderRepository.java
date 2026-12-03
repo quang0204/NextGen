@@ -30,18 +30,17 @@ public interface OrderRepository
   List<Order> findCompletedOrdersForReports();
 
   @Query(
-      "SELECT o FROM Order o WHERE o.status NOT IN ('CANCELLED', 'RETURNING') AND o.createdAt >= :afterDate")
-  List<Order> findValidOrdersForReportsAfter(@Param("afterDate") java.time.LocalDateTime afterDate);
-
-  @Query(
       "SELECT COUNT(o), COALESCE(SUM(CASE WHEN o.finalAmount IS NOT NULL THEN o.finalAmount ELSE COALESCE(o.totalAmount, 0) END), 0) "
-          + "FROM Order o WHERE o.status = 'COMPLETED'")
+          + "FROM Order o WHERE o.status = 'COMPLETED' "
+          + "AND (o.paymentStatus IS NULL OR UPPER(o.paymentStatus) <> 'REFUNDED')")
   List<Object[]> getCompletedOrderTotals();
 
   @Query(
-      "SELECT o.createdAt, CASE WHEN o.finalAmount IS NOT NULL THEN o.finalAmount ELSE COALESCE(o.totalAmount, 0) END "
-          + "FROM Order o WHERE o.status = 'COMPLETED' AND (:afterDate IS NULL OR o.createdAt >= :afterDate) "
-          + "ORDER BY o.createdAt ASC")
+      "SELECT COALESCE(o.completedAt, o.createdAt), CASE WHEN o.finalAmount IS NOT NULL THEN o.finalAmount ELSE COALESCE(o.totalAmount, 0) END "
+          + "FROM Order o WHERE o.status = 'COMPLETED' "
+          + "AND (o.paymentStatus IS NULL OR UPPER(o.paymentStatus) <> 'REFUNDED') "
+          + "AND (:afterDate IS NULL OR COALESCE(o.completedAt, o.createdAt) >= :afterDate) "
+          + "ORDER BY COALESCE(o.completedAt, o.createdAt) ASC")
   List<Object[]> findCompletedOrderDateAndAmountAfter(
       @Param("afterDate") java.time.LocalDateTime afterDate);
 

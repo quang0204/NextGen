@@ -1,0 +1,13 @@
+databaseChangeLog:
+  - property:
+      name: text_type
+      value: TEXT
+      dbms: mysql
+  - property:
+      name: text_type
+      value: VARCHAR(65535)
+      dbms: h2
+  - include:
+      file: db/changelog/changes/001-baseline-tables.yaml
+  - include:
+      file: db/changelog/changes/002-schema-hardening-and-indexes.yaml

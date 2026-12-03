@@ -18,9 +18,9 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
     uniqueConstraints = {
       @UniqueConstraint(
           name = "uk_inbox_event_consumer",
-          columnNames = {"eventId", "consumerGroup"})
+          columnNames = {"event_id", "consumer_group"})
     },
-    indexes = {@Index(name = "idx_inbox_event_id", columnList = "eventId")})
+    indexes = {@Index(name = "idx_inbox_event_id", columnList = "event_id")})
 @EntityListeners(AuditingEntityListener.class)
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class InboxEvent {

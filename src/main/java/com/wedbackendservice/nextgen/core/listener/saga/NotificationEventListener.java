@@ -42,48 +42,46 @@ public class NotificationEventListener {
       event = objectMapper.readValue(payload, OrderCreatedEvent.class);
     } catch (JsonProcessingException e) {
       log.error("[NotificationEvent] Lỗi parse JSON OrderCreated: {}", e.getMessage(), e);
+      throw new IllegalStateException("Malformed OrderCreatedEvent payload", e);
+    }
+    if (!inboxService.claimEvent(
+        event.getEventId(), CONSUMER_GROUP, "OrderCreatedNotification", event.getOrderCode())) {
       return;
     }
-    if (inboxService.isAlreadyProcessed(event.getEventId(), CONSUMER_GROUP)) {
-        return;
+
+    if (event.getUserId() != null && event.getOrderId() != null) {
+      boolean isTransfer =
+          "BANK_TRANSFER".equalsIgnoreCase(event.getPaymentMethod())
+              || "SIMULATED_TRANSFER".equalsIgnoreCase(event.getPaymentMethod());
+      int expireMinutes = event.getHoldMinutes() != null ? event.getHoldMinutes() : 30;
+
+      String title;
+      String content;
+      if (!event.isSyncCompleted()) {
+        title = "Đơn hàng đang được xử lý";
+        content =
+            "Đơn hàng "
+                + event.getOrderCode()
+                + " đã được tiếp nhận và đang kiểm tra giữ chỗ tồn kho qua hệ thống xử lý bất"
+                + " đồng bộ.";
+      } else if (isTransfer) {
+        title = "Đơn hàng đang chờ thanh toán";
+        content =
+            "Đơn hàng "
+                + event.getOrderCode()
+                + " đã được tạo. Vui lòng chuyển khoản trong vòng "
+                + expireMinutes
+                + " phút.";
+      } else {
+        title = "Đặt hàng thành công";
+        content =
+            "Đơn hàng "
+                + event.getOrderCode()
+                + " đã được tạo thành công và đang chờ xác nhận.";
       }
 
-      if (event.getUserId() != null && event.getOrderId() != null) {
-        boolean isTransfer =
-            "BANK_TRANSFER".equalsIgnoreCase(event.getPaymentMethod())
-                || "SIMULATED_TRANSFER".equalsIgnoreCase(event.getPaymentMethod());
-        int expireMinutes = event.getHoldMinutes() != null ? event.getHoldMinutes() : 30;
-
-        String title;
-        String content;
-        if (!event.isSyncCompleted()) {
-          title = "Đơn hàng đang được xử lý";
-          content =
-              "Đơn hàng "
-                  + event.getOrderCode()
-                  + " đã được tiếp nhận và đang kiểm tra giữ chỗ tồn kho qua hệ thống xử lý bất"
-                  + " đồng bộ.";
-        } else if (isTransfer) {
-          title = "Đơn hàng đang chờ thanh toán";
-          content =
-              "Đơn hàng "
-                  + event.getOrderCode()
-                  + " đã được tạo. Vui lòng chuyển khoản trong vòng "
-                  + expireMinutes
-                  + " phút.";
-        } else {
-          title = "Đặt hàng thành công";
-          content =
-              "Đơn hàng "
-                  + event.getOrderCode()
-                  + " đã được tạo thành công và đang chờ xác nhận.";
-        }
-
-        notificationPort.sendNotification(event.getUserId(), event.getOrderId(), title, content);
-      }
-
-      inboxService.markAsProcessed(
-          event.getEventId(), CONSUMER_GROUP, "OrderCreatedNotification", event.getOrderCode());
+      notificationPort.sendNotification(event.getUserId(), event.getOrderId(), title, content);
+    }
   }
 
   @KafkaListener(topics = KafkaTopics.ORDER_CONFIRMED, groupId = CONSUMER_GROUP)
@@ -94,37 +92,36 @@ public class NotificationEventListener {
       data = objectMapper.readValue(payload, new TypeReference<Map<String, Object>>() {});
     } catch (JsonProcessingException e) {
       log.error("[NotificationEvent] Lỗi parse JSON OrderConfirmed: {}", e.getMessage(), e);
-      return;
+      throw new IllegalStateException("Malformed OrderConfirmed payload", e);
     }
     String eventId = str(data.get("eventId"));
-      if (inboxService.isAlreadyProcessed(eventId, CONSUMER_GROUP)) {
-        return;
-      }
+    Long orderId = toLong(data.get("orderId"));
+    String orderCode = str(data.get("orderCode"));
+    if (orderCode == null && orderId != null) {
+      orderCode = "#" + orderId;
+    }
+    if (!inboxService.claimEvent(
+        eventId, CONSUMER_GROUP, "OrderConfirmedNotification", orderCode)) {
+      return;
+    }
 
-      Long orderId = toLong(data.get("orderId"));
-      Long userId = toLong(data.get("userId"));
-      if (userId == null && orderId != null) {
-        userId = orderRepository.findById(orderId).map(o -> o.getUser().getUserId()).orElse(null);
-      }
-      String orderCode = str(data.get("orderCode"));
-      if (orderCode == null && orderId != null) {
-        orderCode = "#" + orderId;
-      }
-      String carrier = str(data.get("carrier"));
+    Long userId = toLong(data.get("userId"));
+    if (userId == null && orderId != null) {
+      userId = orderRepository.findById(orderId).map(o -> o.getUser().getUserId()).orElse(null);
+    }
+    String carrier = str(data.get("carrier"));
 
-      if (userId != null && orderId != null) {
-        notificationPort.sendNotification(
-            userId,
-            orderId,
-            "Đơn hàng đã được xác nhận",
-            "Đơn hàng "
-                + orderCode
-                + " đã được xác nhận và đang được chuẩn bị để giao"
-                + (carrier != null ? " cho " + carrier : "")
-                + ".");
-      }
-
-      inboxService.markAsProcessed(eventId, CONSUMER_GROUP, "OrderConfirmedNotification", orderCode);
+    if (userId != null && orderId != null) {
+      notificationPort.sendNotification(
+          userId,
+          orderId,
+          "Đơn hàng đã được xác nhận",
+          "Đơn hàng "
+              + orderCode
+              + " đã được xác nhận và đang được chuẩn bị để giao"
+              + (carrier != null ? " cho " + carrier : "")
+              + ".");
+    }
   }
 
   @KafkaListener(topics = KafkaTopics.ORDER_CANCELLED, groupId = CONSUMER_GROUP)
@@ -135,43 +132,45 @@ public class NotificationEventListener {
       data = objectMapper.readValue(payload, new TypeReference<Map<String, Object>>() {});
     } catch (JsonProcessingException e) {
       log.error("[NotificationEvent] Lỗi parse JSON OrderCancelled: {}", e.getMessage(), e);
-      return;
+      throw new IllegalStateException("Malformed OrderCancelled payload", e);
     }
     String eventId = str(data.get("eventId"));
-      if (inboxService.isAlreadyProcessed(eventId, CONSUMER_GROUP)) {
-        return;
-      }
+    Long orderId = toLong(data.get("orderId"));
+    String orderCode = str(data.get("orderCode"));
+    if (!inboxService.claimEvent(
+        eventId,
+        CONSUMER_GROUP,
+        "OrderCancelledNotification",
+        orderCode != null ? orderCode : (orderId != null ? "#" + orderId : null))) {
+      return;
+    }
 
-      Long orderId = toLong(data.get("orderId"));
-      Long userId = toLong(data.get("userId"));
-      Order order =
-          (userId == null && orderId != null)
-              ? orderRepository.findById(orderId).orElse(null)
-              : null;
-      if (userId == null && order != null && order.getUser() != null) {
-        userId = order.getUser().getUserId();
-      }
-      String orderCode = str(data.get("orderCode"));
-      if (orderCode == null && order != null) {
-        orderCode = order.getOrderCode();
-      }
-      String reason = str(data.get("cancelReason"));
-      if (reason == null) {
-        reason = str(data.get("reason"));
-      }
+    Long userId = toLong(data.get("userId"));
+    Order order =
+        (userId == null && orderId != null)
+            ? orderRepository.findById(orderId).orElse(null)
+            : null;
+    if (userId == null && order != null && order.getUser() != null) {
+      userId = order.getUser().getUserId();
+    }
+    if (orderCode == null && order != null) {
+      orderCode = order.getOrderCode();
+    }
+    String reason = str(data.get("cancelReason"));
+    if (reason == null) {
+      reason = str(data.get("reason"));
+    }
 
-      if (userId != null && orderId != null) {
-        notificationPort.sendNotification(
-            userId,
-            orderId,
-            "Đơn hàng đã bị hủy",
-            "Đơn hàng "
-                + (orderCode != null ? orderCode : "#" + orderId)
-                + " đã bị hủy"
-                + (reason != null ? ". Lý do: " + reason : "."));
-      }
-
-      inboxService.markAsProcessed(eventId, CONSUMER_GROUP, "OrderCancelledNotification", orderCode);
+    if (userId != null && orderId != null) {
+      notificationPort.sendNotification(
+          userId,
+          orderId,
+          "Đơn hàng đã bị hủy",
+          "Đơn hàng "
+              + (orderCode != null ? orderCode : "#" + orderId)
+              + " đã bị hủy"
+              + (reason != null ? ". Lý do: " + reason : "."));
+    }
   }
 
   @KafkaListener(topics = KafkaTopics.PAYMENT_EVENTS, groupId = CONSUMER_GROUP)
@@ -182,38 +181,36 @@ public class NotificationEventListener {
       event = objectMapper.readValue(payload, PaymentResultEvent.class);
     } catch (JsonProcessingException e) {
       log.error("[NotificationEvent] Lỗi parse JSON PaymentEvent: {}", e.getMessage(), e);
+      throw new IllegalStateException("Malformed PaymentResultEvent payload", e);
+    }
+    if (!inboxService.claimEvent(
+        event.getEventId(), CONSUMER_GROUP, "PaymentEventNotification", event.getOrderCode())) {
       return;
     }
-    if (inboxService.isAlreadyProcessed(event.getEventId(), CONSUMER_GROUP)) {
-        return;
-      }
 
-      if (event.isSuccess() && event.getOrderId() != null) {
-        Order order = orderRepository.findById(event.getOrderId()).orElse(null);
-        if (order != null && order.getUser() != null) {
-          Long userId = order.getUser().getUserId();
-          String orderCode = event.getOrderCode() != null ? event.getOrderCode() : order.getOrderCode();
-          if ("PAID".equalsIgnoreCase(order.getPaymentStatus())) {
-            notificationPort.sendNotification(
-                userId,
-                order.getOrderId(),
-                "Thanh toán thành công",
-                "Đơn hàng "
-                    + orderCode
-                    + " đã được xác nhận thanh toán thành công"
-                    + (event.getAmount() != null ? " số tiền " + event.getAmount() + "đ." : "."));
-          } else if (event.getMessage() != null && !event.getMessage().isBlank()) {
-            notificationPort.sendNotification(
-                userId,
-                order.getOrderId(),
-                "Cập nhật đơn hàng",
-                "Đơn hàng " + orderCode + ": " + event.getMessage());
-          }
+    if (event.isSuccess() && event.getOrderId() != null) {
+      Order order = orderRepository.findById(event.getOrderId()).orElse(null);
+      if (order != null && order.getUser() != null) {
+        Long userId = order.getUser().getUserId();
+        String orderCode = event.getOrderCode() != null ? event.getOrderCode() : order.getOrderCode();
+        if ("PAID".equalsIgnoreCase(order.getPaymentStatus())) {
+          notificationPort.sendNotification(
+              userId,
+              order.getOrderId(),
+              "Thanh toán thành công",
+              "Đơn hàng "
+                  + orderCode
+                  + " đã được xác nhận thanh toán thành công"
+                  + (event.getAmount() != null ? " số tiền " + event.getAmount() + "đ." : "."));
+        } else if (event.getMessage() != null && !event.getMessage().isBlank()) {
+          notificationPort.sendNotification(
+              userId,
+              order.getOrderId(),
+              "Cập nhật đơn hàng",
+              "Đơn hàng " + orderCode + ": " + event.getMessage());
         }
       }
-
-      inboxService.markAsProcessed(
-          event.getEventId(), CONSUMER_GROUP, "PaymentEventNotification", event.getOrderCode());
+    }
   }
 
   @KafkaListener(topics = KafkaTopics.STOCK_RELEASED, groupId = CONSUMER_GROUP)
@@ -224,27 +221,25 @@ public class NotificationEventListener {
       event = objectMapper.readValue(payload, StockReleasedEvent.class);
     } catch (JsonProcessingException e) {
       log.error("[NotificationEvent] Lỗi parse JSON StockReleased: {}", e.getMessage(), e);
+      throw new IllegalStateException("Malformed StockReleasedEvent payload", e);
+    }
+    if (!inboxService.claimEvent(
+        event.getEventId(), CONSUMER_GROUP, "StockReleasedNotification", event.getOrderCode())) {
       return;
     }
-    if (inboxService.isAlreadyProcessed(event.getEventId(), CONSUMER_GROUP)) {
-        return;
-      }
 
-      if (event.getOrderId() != null) {
-        Order order = orderRepository.findById(event.getOrderId()).orElse(null);
-        if (order != null && order.getUser() != null) {
-          notificationPort.sendNotification(
-              order.getUser().getUserId(),
-              order.getOrderId(),
-              "Đơn hàng đã bị hủy",
-              "Đơn hàng "
-                  + (event.getOrderCode() != null ? event.getOrderCode() : order.getOrderCode())
-                  + " đã bị hủy do kiểm tra tồn kho hoặc thanh toán không thành công.");
-        }
+    if (event.getOrderId() != null) {
+      Order order = orderRepository.findById(event.getOrderId()).orElse(null);
+      if (order != null && order.getUser() != null) {
+        notificationPort.sendNotification(
+            order.getUser().getUserId(),
+            order.getOrderId(),
+            "Đơn hàng đã bị hủy",
+            "Đơn hàng "
+                + (event.getOrderCode() != null ? event.getOrderCode() : order.getOrderCode())
+                + " đã bị hủy do kiểm tra tồn kho hoặc thanh toán không thành công.");
       }
-
-      inboxService.markAsProcessed(
-          event.getEventId(), CONSUMER_GROUP, "StockReleasedNotification", event.getOrderCode());
+    }
   }
 
   private Long toLong(Object val) {

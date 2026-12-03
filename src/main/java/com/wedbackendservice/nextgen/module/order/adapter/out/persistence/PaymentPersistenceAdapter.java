@@ -87,15 +87,28 @@ public class PaymentPersistenceAdapter implements PaymentPort {
     paymentRepository
         .findFirstByOrder_OrderIdOrderByCreatedAtDesc(orderId)
         .ifPresent(
-            payment -> {
-              payment.setStatus(PaymentStatus.REFUNDED.name());
-              if (transactionRef != null && !transactionRef.isBlank()) {
-                payment.setTransactionRef(transactionRef.trim());
+            original -> {
+              if (PaymentStatus.REFUND_PENDING.name().equalsIgnoreCase(original.getStatus())) {
+                original.setStatus(PaymentStatus.SUCCESS.name());
+                paymentRepository.save(original);
               }
-              if (refundedAt != null) {
-                payment.setUpdatedAt(refundedAt);
-              }
-              paymentRepository.save(payment);
+              Payment refundPayment =
+                  Payment.builder()
+                      .order(original.getOrder())
+                      .paymentMethod(
+                          original.getPaymentMethod() != null
+                              ? original.getPaymentMethod()
+                              : "BANK_TRANSFER")
+                      .paymentProvider("SYSTEM_REFUND")
+                      .amount(original.getAmount())
+                      .status(PaymentStatus.REFUNDED.name())
+                      .transactionRef(
+                          transactionRef != null && !transactionRef.isBlank()
+                              ? transactionRef.trim()
+                              : "REFUND-" + orderId + "-" + System.currentTimeMillis())
+                      .paidAt(refundedAt != null ? refundedAt : LocalDateTime.now())
+                      .build();
+              paymentRepository.save(refundPayment);
             });
   }
 

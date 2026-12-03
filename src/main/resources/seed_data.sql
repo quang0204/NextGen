@@ -27,7 +27,7 @@ INSERT INTO users (user_id, full_name, email, phone, password_hash, role, status
 (8, 'Vũ Tuấn Kiệt', 'kiet.vu@gmail.com', '0944567890', '$2a$10$lKifkavs5h2GbVPkX65AHuBBJf8qFtuqHfv0FA/JYIUShTBkbySvm', 'CUSTOMER', 'ACTIVE', NULL, '2026-04-10 16:30:00', '2026-04-10 16:30:00'),
 (9, 'Bùi Phương Thảo', 'thao.bui@gmail.com', '0955678901', '$2a$10$lKifkavs5h2GbVPkX65AHuBBJf8qFtuqHfv0FA/JYIUShTBkbySvm', 'CUSTOMER', 'ACTIVE', NULL, '2026-05-01 10:10:00', '2026-05-01 10:10:00'),
 (10, 'Đinh Quang Huy', 'huy.dinh@gmail.com', '0901234567', '$2a$10$lKifkavs5h2GbVPkX65AHuBBJf8qFtuqHfv0FA/JYIUShTBkbySvm', 'CUSTOMER', 'LOCKED', 'Vi phạm điều khoản cộng đồng: spam đánh giá ảo', '2026-05-05 13:00:00', '2026-05-06 14:00:00'),
-(105, 'Trần Thu Huyền', 'huyen.tran@phoneshop.vn', '0987654321', '$2a$10$lKifkavs5h2GbVPkX65AHuBBJf8qFtuqHfv0FA/JYIUShTBkbySvm', 'CUSTOMER', 'ACTIVE', NULL, '2026-03-01 10:00:00', '2026-03-01 10:00:00'),
+(105, 'Trần Thu Huyền', 'huyen.tran@phoneshop.vn', '0987654329', '$2a$10$lKifkavs5h2GbVPkX65AHuBBJf8qFtuqHfv0FA/JYIUShTBkbySvm', 'CUSTOMER', 'ACTIVE', NULL, '2026-03-01 10:00:00', '2026-03-01 10:00:00'),
 (201, 'Hoàng Kỹ Thuật', 'hoang.kythuat@phoneshop.vn', '0911223344', '$2a$10$lKifkavs5h2GbVPkX65AHuBBJf8qFtuqHfv0FA/JYIUShTBkbySvm', 'STAFF', 'ACTIVE', NULL, '2026-02-01 08:30:00', '2026-02-01 08:30:00');
 
 -- --------------------------------------------------------------------

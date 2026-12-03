@@ -90,6 +90,7 @@ public class AuthenticationController {
     LoginInitiateResponse response = authenticationService.initiateLogin(request);
     if (response != null && response.getRefreshToken() != null) {
       attachRefreshCookie(httpResponse, response.getRefreshToken());
+      response.setRefreshToken(null);
     }
     String message =
         Boolean.FALSE.equals(response.getOtpRequired())
@@ -103,7 +104,10 @@ public class AuthenticationController {
   public ApiResponse<LoginVerifyOtpResponse> loginVerifyOtp(
       @Valid @RequestBody LoginVerifyOtpRequest request, HttpServletResponse httpResponse) {
     LoginVerifyOtpResponse response = authenticationService.verifyLoginOtp(request);
-    attachRefreshCookie(httpResponse, response != null ? response.getRefreshToken() : null);
+    if (response != null) {
+      attachRefreshCookie(httpResponse, response.getRefreshToken());
+      response.setRefreshToken(null);
+    }
     return ApiResponse.ok("Đăng nhập thành công!", response);
   }
 
@@ -130,7 +134,10 @@ public class AuthenticationController {
   public ApiResponse<RegisterVerifyOtpResponse> registerVerifyOtp(
       @Valid @RequestBody RegisterVerifyOtpRequest request, HttpServletResponse httpResponse) {
     RegisterVerifyOtpResponse response = authenticationService.verifyRegisterOtp(request);
-    attachRefreshCookie(httpResponse, response != null ? response.getRefreshToken() : null);
+    if (response != null) {
+      attachRefreshCookie(httpResponse, response.getRefreshToken());
+      response.setRefreshToken(null);
+    }
     return ApiResponse.created("Đăng ký và kích hoạt tài khoản thành công!", response);
   }
 
@@ -184,7 +191,10 @@ public class AuthenticationController {
     RefreshTokenResponse response =
         authenticationService.refreshAccessToken(
             RefreshTokenRequest.builder().refreshToken(effectiveToken).build());
-    attachRefreshCookie(httpResponse, response != null ? response.getRefreshToken() : null);
+    if (response != null) {
+      attachRefreshCookie(httpResponse, response.getRefreshToken());
+      response.setRefreshToken(null);
+    }
     return ApiResponse.ok(response);
   }
 

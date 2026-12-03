@@ -2,6 +2,8 @@ package com.wedbackendservice.nextgen.module.order.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.wedbackendservice.nextgen.core.config.MinioProperties;
+import com.wedbackendservice.nextgen.core.dto.session.UploadSessionData;
 import com.wedbackendservice.nextgen.core.exception.AppException;
 import com.wedbackendservice.nextgen.core.exception.ErrorCode;
 import com.wedbackendservice.nextgen.core.outbox.service.OutboxService;
@@ -15,6 +17,7 @@ import com.wedbackendservice.nextgen.module.inventory.enums.InventoryTransaction
 import com.wedbackendservice.nextgen.module.inventory.repository.InventoryRepository;
 import com.wedbackendservice.nextgen.module.inventory.repository.InventoryTransactionRepository;
 import com.wedbackendservice.nextgen.module.notification.entity.Notification;
+import com.wedbackendservice.nextgen.module.notification.enums.StorageType;
 import com.wedbackendservice.nextgen.module.notification.repository.AuditLogRepository;
 import com.wedbackendservice.nextgen.module.notification.repository.NotificationRepository;
 import com.wedbackendservice.nextgen.module.order.dto.client.request.BankInfoRequest;
@@ -55,6 +58,7 @@ import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
 import java.math.BigDecimal;
+import java.net.URI;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -89,6 +93,9 @@ public class ReturnsService {
 
   @Autowired(required = false)
   private TokenRedisService tokenRedisService;
+
+  @Autowired(required = false)
+  private MinioProperties minioProperties;
   private final PaymentRepository paymentRepository;
   private final AuditLogRepository auditLogRepository;
   private final OrderStatusHistoryRepository orderStatusHistoryRepository;
@@ -250,12 +257,16 @@ public class ReturnsService {
       }
     }
 
+    List<String> validatedEvidenceImages =
+        resolveAndValidateEvidenceImages(
+            request.getEvidenceUploadIds(), request.getEvidenceImages(), currentUser);
+
     String evidenceJson = null;
-    if (request.getEvidenceImages() != null && !request.getEvidenceImages().isEmpty()) {
+    if (!validatedEvidenceImages.isEmpty()) {
       try {
-        evidenceJson = objectMapper.writeValueAsString(request.getEvidenceImages());
+        evidenceJson = objectMapper.writeValueAsString(validatedEvidenceImages);
       } catch (Exception e) {
-        evidenceJson = String.join(",", request.getEvidenceImages());
+        evidenceJson = String.join(",", validatedEvidenceImages);
       }
     }
 
@@ -284,7 +295,8 @@ public class ReturnsService {
             .build();
 
     returnRequest = returnRequestRepository.save(returnRequest);
-    cleanupReturnUploadSessionsAfterCommit(request.getEvidenceUploadIds());
+    cleanupReturnUploadSessionsAfterCommit(
+        request.getEvidenceUploadIds(), currentUser.getUserId());
 
     auditLogRepository.log(
         currentUser,
@@ -309,7 +321,7 @@ public class ReturnsService {
         .requestedBy(currentUser.getUserId())
         .status(ReturnStatus.PENDING.name())
         .reason(returnRequest.getReason())
-        .evidenceImages(request.getEvidenceImages())
+        .evidenceImages(validatedEvidenceImages)
         .createdAt(DateTimeUtil.formatIsoInstant(returnRequest.getCreatedAt()))
         .build();
   }
@@ -1144,8 +1156,184 @@ public class ReturnsService {
         .build();
   }
 
-  private void cleanupReturnUploadSessionsAfterCommit(List<String> uploadIds) {
-    if (uploadIds == null || uploadIds.isEmpty() || tokenRedisService == null) {
+  private List<String> resolveAndValidateEvidenceImages(
+      List<String> evidenceUploadIds, List<String> evidenceImages, User currentUser) {
+    List<String> cleanUploadIds =
+        evidenceUploadIds == null
+            ? List.of()
+            : evidenceUploadIds.stream()
+                .filter(StringUtils::hasText)
+                .map(String::trim)
+                .distinct()
+                .toList();
+
+    if (!cleanUploadIds.isEmpty() && tokenRedisService != null) {
+      List<String> resolvedUrls = new ArrayList<>(cleanUploadIds.size());
+      for (String uploadId : cleanUploadIds) {
+        UploadSessionData session = tokenRedisService.getUploadSession(uploadId);
+        if (session == null) {
+          throw new AppException(
+              ErrorCode.STORAGE_SESSION_NOT_FOUND,
+              "Phiên tải ảnh '" + uploadId + "' không tồn tại hoặc đã hết hạn.");
+        }
+        if (!Objects.equals(session.getOwnerId(), currentUser.getUserId())) {
+          throw new AppException(ErrorCode.FORBIDDEN, "Ảnh minh chứng không phải do bạn tải lên.");
+        }
+        if (!StorageType.RETURNS.name().equalsIgnoreCase(session.getStorageType())) {
+          throw new AppException(
+              ErrorCode.STORAGE_SESSION_INVALID,
+              "Ảnh minh chứng không phải loại ảnh đổi trả (RETURNS).");
+        }
+        if (!UploadSessionData.STATUS_COMPLETED.equalsIgnoreCase(session.getStatus())) {
+          throw new AppException(
+              ErrorCode.STORAGE_SESSION_INVALID,
+              "Ảnh minh chứng chưa được xác nhận tải lên.");
+        }
+        String resolvedUrl = resolveSessionEvidenceUrl(session);
+        if (!StringUtils.hasText(resolvedUrl)) {
+          throw new AppException(
+              ErrorCode.STORAGE_SESSION_INVALID,
+              "Phiên tải ảnh '" + uploadId + "' không có URL hợp lệ.");
+        }
+        resolvedUrls.add(validateEvidenceImageUrl(resolvedUrl));
+      }
+      return resolvedUrls;
+    }
+
+    if (evidenceImages == null || evidenceImages.isEmpty()) {
+      return List.of();
+    }
+    List<String> validatedUrls = new ArrayList<>(evidenceImages.size());
+    for (String rawUrl : evidenceImages) {
+      validatedUrls.add(validateEvidenceImageUrl(rawUrl));
+    }
+    return validatedUrls;
+  }
+
+  private String resolveSessionEvidenceUrl(UploadSessionData session) {
+    if (StringUtils.hasText(session.getAccessUrl())) {
+      return session.getAccessUrl().trim();
+    }
+    if (StringUtils.hasText(session.getCanonicalUrl())) {
+      String canonical = session.getCanonicalUrl().trim();
+      if (canonical.startsWith("http://") || canonical.startsWith("https://")) {
+        return canonical;
+      }
+      if (canonical.startsWith("minio://")) {
+        String remainder = canonical.substring("minio://".length());
+        List<URI> allowedBases = resolveAllowedMinioBaseUris();
+        if (!allowedBases.isEmpty() && StringUtils.hasText(remainder)) {
+          String base = allowedBases.get(0).toString().replaceAll("/+$", "");
+          return base + "/" + remainder.replaceAll("^/+", "");
+        }
+      }
+    }
+    if (StringUtils.hasText(session.getBucket()) && StringUtils.hasText(session.getObjectKey())) {
+      List<URI> allowedBases = resolveAllowedMinioBaseUris();
+      if (!allowedBases.isEmpty()) {
+        String base = allowedBases.get(0).toString().replaceAll("/+$", "");
+        return base + "/" + session.getBucket().trim() + "/" + session.getObjectKey().trim();
+      }
+    }
+    return null;
+  }
+
+  private String validateEvidenceImageUrl(String rawUrl) {
+    if (!StringUtils.hasText(rawUrl)) {
+      throw new AppException(ErrorCode.INVALID_REQUEST, "URL ảnh minh chứng không hợp lệ.");
+    }
+    String trimmed = rawUrl.trim();
+    URI uri;
+    try {
+      uri = URI.create(trimmed);
+    } catch (IllegalArgumentException e) {
+      throw new AppException(ErrorCode.INVALID_REQUEST, "URL ảnh minh chứng không hợp lệ.");
+    }
+
+    String scheme = uri.getScheme();
+    if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
+      throw new AppException(
+          ErrorCode.INVALID_REQUEST, "URL ảnh minh chứng chỉ chấp nhận giao thức http hoặc https.");
+    }
+    if (!StringUtils.hasText(uri.getHost()) || uri.getUserInfo() != null) {
+      throw new AppException(ErrorCode.INVALID_REQUEST, "URL ảnh minh chứng không hợp lệ.");
+    }
+    String rawPath = uri.getRawPath();
+    if (rawPath != null && rawPath.contains("..")) {
+      throw new AppException(ErrorCode.INVALID_REQUEST, "URL ảnh minh chứng không hợp lệ.");
+    }
+
+    List<URI> allowedBases = resolveAllowedMinioBaseUris();
+    boolean allowed = allowedBases.stream().anyMatch(base -> matchesAllowedBase(uri, base));
+    if (!allowed) {
+      throw new AppException(
+          ErrorCode.INVALID_REQUEST,
+          "URL ảnh minh chứng phải thuộc máy chủ lưu trữ hợp lệ của hệ thống.");
+    }
+    return trimmed;
+  }
+
+  private List<URI> resolveAllowedMinioBaseUris() {
+    List<String> candidates = new ArrayList<>();
+    if (minioProperties != null) {
+      if (StringUtils.hasText(minioProperties.getPublicBaseUrl())) {
+        candidates.add(minioProperties.getPublicBaseUrl().trim());
+      }
+      if (StringUtils.hasText(minioProperties.getPublicEndpoint())) {
+        candidates.add(minioProperties.getPublicEndpoint().trim());
+      }
+      if (StringUtils.hasText(minioProperties.getEndpoint())) {
+        candidates.add(minioProperties.getEndpoint().trim());
+      }
+    }
+    if (candidates.isEmpty()) {
+      candidates.add("http://localhost:9000");
+    }
+    List<URI> uris = new ArrayList<>();
+    for (String candidate : candidates) {
+      try {
+        URI parsed = URI.create(candidate);
+        if (StringUtils.hasText(parsed.getScheme()) && StringUtils.hasText(parsed.getHost())) {
+          uris.add(parsed);
+        }
+      } catch (IllegalArgumentException ignored) {
+        // Ignore invalid configured base URL
+      }
+    }
+    if (uris.isEmpty()) {
+      uris.add(URI.create("http://localhost:9000"));
+    }
+    return uris;
+  }
+
+  private boolean matchesAllowedBase(URI target, URI base) {
+    if (!base.getScheme().equalsIgnoreCase(target.getScheme())) {
+      return false;
+    }
+    if (!base.getHost().equalsIgnoreCase(target.getHost())) {
+      return false;
+    }
+    if (effectivePort(base) != effectivePort(target)) {
+      return false;
+    }
+    String basePath = base.getPath();
+    if (StringUtils.hasText(basePath) && !"/".equals(basePath)) {
+      String normalizedBasePath = basePath.endsWith("/") ? basePath : basePath + "/";
+      String targetPath = target.getPath() != null ? target.getPath() : "";
+      return targetPath.equals(basePath) || targetPath.startsWith(normalizedBasePath);
+    }
+    return true;
+  }
+
+  private int effectivePort(URI uri) {
+    if (uri.getPort() != -1) {
+      return uri.getPort();
+    }
+    return "https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80;
+  }
+
+  private void cleanupReturnUploadSessionsAfterCommit(List<String> uploadIds, Long ownerId) {
+    if (uploadIds == null || uploadIds.isEmpty() || tokenRedisService == null || ownerId == null) {
       return;
     }
     List<String> cleanIds =
@@ -1158,8 +1346,11 @@ public class ReturnsService {
             cleanIds.forEach(
                 id -> {
                   try {
-                    tokenRedisService.deleteUploadSession(id);
-                    tokenRedisService.removePendingUpload(id);
+                    UploadSessionData session = tokenRedisService.getUploadSession(id);
+                    if (session != null && Objects.equals(session.getOwnerId(), ownerId)) {
+                      tokenRedisService.deleteUploadSession(id);
+                      tokenRedisService.removePendingUpload(id);
+                    }
                   } catch (Exception e) {
                     log.warn("Không thể xóa phiên tải ảnh đổi trả {}: {}", id, e.getMessage());
                   }

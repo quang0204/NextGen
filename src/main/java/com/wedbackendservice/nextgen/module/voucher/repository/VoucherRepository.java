@@ -26,13 +26,13 @@ public interface VoucherRepository
           + "AND (v.usageLimit IS NULL OR v.usedCount < v.usageLimit)")
   List<Voucher> findValidVouchers(@Param("now") LocalDateTime now);
 
-  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Modifying(flushAutomatically = true, clearAutomatically = false)
   @Query(
       "UPDATE Voucher v SET v.usedCount = COALESCE(v.usedCount, 0) + 1 "
           + "WHERE v.voucherId = :voucherId AND (v.usageLimit IS NULL OR COALESCE(v.usedCount, 0) < v.usageLimit)")
   int incrementUsedCountAtomic(@Param("voucherId") Long voucherId);
 
-  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Modifying(flushAutomatically = true, clearAutomatically = false)
   @Query(
       "UPDATE Voucher v SET v.usedCount = v.usedCount - 1 "
           + "WHERE v.voucherId = :voucherId AND COALESCE(v.usedCount, 0) > 0")

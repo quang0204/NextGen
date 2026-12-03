@@ -53,9 +53,11 @@ public interface ProductRepository
   @Query(
       "SELECT p.productId, SUM(oi.quantity) as totalSold "
           + "FROM OrderItem oi "
+          + "JOIN oi.order o "
           + "JOIN oi.variant v "
           + "JOIN v.product p "
           + "WHERE p.status = 'ACTIVE' AND p.category.categoryId IN :visibleCategoryIds "
+          + "AND o.status NOT IN ('CANCELLED', 'RETURNING') "
           + "GROUP BY p.productId "
           + "ORDER BY totalSold DESC")
   List<Object[]> findBestSellingProductIds(

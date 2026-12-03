@@ -141,7 +141,7 @@ public class AdminReportsService {
   @Transactional(readOnly = true)
   public List<TopSellingItemResponse> getTopSelling(
       String metric, String scope, int limit, String timeRange, Long categoryId) {
-    securityHelper.authenticateStaffOrAdmin();
+    securityHelper.authenticateAdmin();
 
     int maxLimit = (limit <= 0 || limit > 50) ? 10 : limit;
     String safeMetric = StringUtils.hasText(metric) ? metric.trim().toUpperCase() : "REVENUE";
@@ -312,7 +312,7 @@ public class AdminReportsService {
           topAggs.stream().map(a -> a.variantId).collect(Collectors.toSet());
 
       Map<Long, ProductVariant> variantMap =
-          productVariantRepository.findAllById(topVariantIds).stream()
+          productVariantRepository.findAllByIdWithProduct(topVariantIds).stream()
               .filter(Objects::nonNull)
               .collect(Collectors.toMap(ProductVariant::getVariantId, v -> v, (a, b) -> a));
 
@@ -384,7 +384,7 @@ public class AdminReportsService {
       String severity,
       String sortBy,
       Long categoryId) {
-    securityHelper.authenticateStaffOrAdmin();
+    securityHelper.authenticateAdmin();
 
     int thresholdDays = minDays != null && minDays > 0 ? minDays : 30;
     int thresholdSold = maxUnitsSold != null && maxUnitsSold >= 0 ? maxUnitsSold : 2;
@@ -549,6 +549,7 @@ public class AdminReportsService {
             "SELECT i FROM Inventory i "
                 + "JOIN FETCH i.variant v "
                 + "LEFT JOIN FETCH v.product p "
+                + "LEFT JOIN FETCH p.category "
                 + "WHERE i.quantity > 0");
     if (allowedCategoryIds != null && !allowedCategoryIds.isEmpty()) {
       jpql.append(" AND p.category.categoryId IN :categoryIds");
@@ -658,7 +659,7 @@ public class AdminReportsService {
    */
   @Transactional(readOnly = true)
   public RevenueAnalyticsResponse getRevenueAnalytics(String period) {
-    securityHelper.authenticateStaffOrAdmin();
+    securityHelper.authenticateAdmin();
 
     String safePeriod = StringUtils.hasText(period) ? period.trim().toUpperCase() : "DAY";
 

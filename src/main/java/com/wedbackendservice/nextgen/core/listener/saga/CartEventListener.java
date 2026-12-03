@@ -37,19 +37,17 @@ public class CartEventListener {
       event = objectMapper.readValue(payload, OrderCreatedEvent.class);
     } catch (JsonProcessingException e) {
       log.error("[CartEvent] Lỗi parse JSON OrderCreated: {}", e.getMessage(), e);
-      return;
+      throw new IllegalStateException("Malformed OrderCreatedEvent payload", e);
     }
 
-    if (inboxService.isAlreadyProcessed(event.getEventId(), CONSUMER_GROUP)) {
+    if (!inboxService.claimEvent(
+        event.getEventId(), CONSUMER_GROUP, "OrderCreatedCartCleanup", event.getOrderCode())) {
       return;
     }
 
     if (event.isSyncCompleted() && !event.isBuyNow()) {
       clearCartItems(event.getUserId(), event.getItems());
     }
-
-    inboxService.markAsProcessed(
-        event.getEventId(), CONSUMER_GROUP, "OrderCreatedCartCleanup", event.getOrderCode());
   }
 
   @KafkaListener(topics = KafkaTopics.STOCK_RESERVED, groupId = CONSUMER_GROUP)
@@ -60,19 +58,17 @@ public class CartEventListener {
       event = objectMapper.readValue(payload, StockReservedEvent.class);
     } catch (JsonProcessingException e) {
       log.error("[CartEvent] Lỗi parse JSON StockReserved: {}", e.getMessage(), e);
-      return;
+      throw new IllegalStateException("Malformed StockReservedEvent payload", e);
     }
 
-    if (inboxService.isAlreadyProcessed(event.getEventId(), CONSUMER_GROUP)) {
+    if (!inboxService.claimEvent(
+        event.getEventId(), CONSUMER_GROUP, "StockReservedCartCleanup", event.getOrderCode())) {
       return;
     }
 
     if (event.isSuccess() && !event.isBuyNow()) {
       clearCartItems(event.getUserId(), event.getItems());
     }
-
-    inboxService.markAsProcessed(
-        event.getEventId(), CONSUMER_GROUP, "StockReservedCartCleanup", event.getOrderCode());
   }
 
   private void clearCartItems(Long userId, List<OrderCreatedEvent.OrderItemDto> items) {

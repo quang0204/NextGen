@@ -79,6 +79,7 @@ public class ShipmentsService {
    * số điện thoại (chỉ để lại 3 số cuối), che địa chỉ chi tiết. Làm sạch timeline: không để lộ mã
    * kho nội bộ MB02/MB03 và ghi chú nội bộ.
    */
+  @Transactional(readOnly = true)
   public ShipmentTrackResponse trackShipment(String trackingCode, String phone) {
     if (trackingCode == null || trackingCode.trim().isBlank()) {
       throw new AppException(ErrorCode.INVALID_REQUEST, "Mã tra cứu không được để trống");
@@ -291,6 +292,9 @@ public class ShipmentsService {
     updateShipmentTimestamps(shipment, targetStatus, operator);
 
     Order order = shipment.getOrder();
+    if (order != null && order.getOrderId() != null) {
+      order = orderRepository.findByIdForUpdate(order.getOrderId()).orElse(order);
+    }
     String synchronizedOrderStatus = null;
     boolean isPaymentCompleted = false;
 
@@ -494,6 +498,7 @@ public class ShipmentsService {
     shipment.setFailReason(failReason);
     if ("PAID".equalsIgnoreCase(order.getPaymentStatus())) {
       order.setPaymentStatus("REFUND_PENDING");
+      syncPaymentRefundPending(order);
     }
     orderStateService.transition(
         order, OrderStatus.RETURNING, operator, "Giao hàng thất bại - Đang hoàn về: " + failReason);
@@ -586,6 +591,9 @@ public class ShipmentsService {
     }
 
     Order order = shipment.getOrder();
+    if (order != null && order.getOrderId() != null) {
+      order = orderRepository.findByIdForUpdate(order.getOrderId()).orElse(order);
+    }
     if (order != null && "CANCELLED".equalsIgnoreCase(order.getStatus())) {
       throw new AppException(ErrorCode.INVALID_REQUEST, "Đơn hàng liên kết đã bị hủy trước đó.");
     }
@@ -630,6 +638,7 @@ public class ShipmentsService {
       boolean needRefund = "PAID".equalsIgnoreCase(order.getPaymentStatus());
       if (needRefund) {
         order.setPaymentStatus("REFUND_PENDING");
+        syncPaymentRefundPending(order);
       }
       orderStateService.transition(
           order,
@@ -726,6 +735,19 @@ public class ShipmentsService {
   // =========================================================================
   // PRIVATE HELPERS
   // =========================================================================
+
+  private void syncPaymentRefundPending(Order order) {
+    if (order == null || order.getOrderId() == null) {
+      return;
+    }
+    paymentRepository
+        .findFirstByOrder_OrderIdOrderByCreatedAtDesc(order.getOrderId())
+        .ifPresent(
+            payment -> {
+              payment.setStatus(PaymentStatus.REFUND_PENDING.name());
+              paymentRepository.save(payment);
+            });
+  }
 
   private List<ShipmentTimelineItem> buildTimeline(Shipment shipment, Order order) {
     List<ShipmentTimelineItem> list = new ArrayList<>();

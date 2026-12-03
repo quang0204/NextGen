@@ -20,7 +20,7 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
   @Query(
       """
         SELECT u FROM User u
-        WHERE LOWER(u.email) = LOWER(:identity)
+        WHERE u.email = :identity
            OR u.phone = :identity
         """)
   Optional<User> findByIdentity(@Param("identity") String identity);
@@ -28,7 +28,7 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
   @Query(
       """
         SELECT COUNT(u) FROM User u
-        WHERE LOWER(u.email) = LOWER(:email)
+        WHERE u.email = :email
            OR u.phone = :phone
         """)
   long countByEmailOrPhone(@Param("email") String email, @Param("phone") String phone);
@@ -36,13 +36,13 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
   @Query(
       """
         SELECT COUNT(u) FROM User u
-        WHERE (LOWER(u.email) = LOWER(:email) OR u.phone = :phone)
+        WHERE (u.email = :email OR u.phone = :phone)
           AND u.userId <> :userId
         """)
   long countByEmailOrPhoneExcludingUser(
       @Param("email") String email, @Param("phone") String phone, @Param("userId") Long userId);
 
-  @Query("SELECT COUNT(u) FROM User u WHERE LOWER(u.email) = LOWER(:email) AND u.userId <> :userId")
+  @Query("SELECT COUNT(u) FROM User u WHERE u.email = :email AND u.userId <> :userId")
   long countByEmailExcludingUser(@Param("email") String email, @Param("userId") Long userId);
 
   @Query("SELECT COUNT(u) FROM User u WHERE u.phone = :phone AND u.userId <> :userId")

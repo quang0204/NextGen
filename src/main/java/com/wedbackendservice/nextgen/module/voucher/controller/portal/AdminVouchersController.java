@@ -23,7 +23,7 @@ public class AdminVouchersController {
   /**
    * API 6.7: [GET] /api/v1/admin/vouchers — Quản trị danh sách mã giảm giá (Portal) (STAFF / ADMIN)
    */
-  @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
+  @PreAuthorize("hasRole('ADMIN')")
   @GetMapping
   public ApiResponse<PageResponse<AdminVoucherItemResponse>> getAdminVouchers(
       @RequestParam(defaultValue = "1") int page,
@@ -36,7 +36,7 @@ public class AdminVouchersController {
   }
 
   /** API 6.8: [POST] /api/v1/admin/vouchers — Khởi tạo mã voucher khuyến mãi mới (STAFF / ADMIN) */
-  @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
+  @PreAuthorize("hasRole('ADMIN')")
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
   public ApiResponse<CreateVoucherResponse> createVoucher(
@@ -49,7 +49,7 @@ public class AdminVouchersController {
    * API 6.9: [PATCH] /api/v1/admin/vouchers/{id:[0-9]+}/toggle — Bật / Tắt kích hoạt nhanh voucher
    * (STAFF / ADMIN)
    */
-  @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
+  @PreAuthorize("hasRole('ADMIN')")
   @PatchMapping("/{id:[0-9]+}/toggle")
   public ApiResponse<ToggleVoucherResponse> toggleVoucher(@PathVariable Long id) {
     return ApiResponse.ok(

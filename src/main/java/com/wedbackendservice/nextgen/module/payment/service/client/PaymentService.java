@@ -2,6 +2,7 @@ package com.wedbackendservice.nextgen.module.payment.service.client;
 
 import com.wedbackendservice.nextgen.core.config.BankTransferConfig;
 import com.wedbackendservice.nextgen.core.event.saga.KafkaTopics;
+import com.wedbackendservice.nextgen.core.event.saga.PaymentResultEvent;
 import com.wedbackendservice.nextgen.core.exception.AppException;
 import com.wedbackendservice.nextgen.core.exception.ErrorCode;
 import com.wedbackendservice.nextgen.core.outbox.service.OutboxService;
@@ -30,7 +31,6 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
-import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -81,7 +81,7 @@ public class PaymentService {
     User user = securityHelper.getCurrentUser();
     Order order =
         orderRepository
-            .findById(request.getOrderId())
+            .findByIdForUpdate(request.getOrderId())
             .orElseThrow(() -> new AppException(ErrorCode.ORDER_NOT_FOUND));
 
     boolean owner = order.getUser() != null && user.getUserId().equals(order.getUser().getUserId());
@@ -106,6 +106,16 @@ public class PaymentService {
       throw new AppException(
           ErrorCode.ERR_ORDER_PROCESSING,
           "Đơn hàng đang được kiểm tra tồn kho, vui lòng thử lại sau giây lát.");
+    }
+    if (!PaymentMethod.BANK_TRANSFER.name().equalsIgnoreCase(order.getPaymentMethod())) {
+      throw new AppException(
+          ErrorCode.INVALID_REQUEST,
+          "Chỉ hỗ trợ tạo mã QR thanh toán cho đơn hàng chuyển khoản ngân hàng (BANK_TRANSFER).");
+    }
+    if (!OrderStatus.PENDING_PAYMENT.name().equalsIgnoreCase(order.getStatus())) {
+      throw new AppException(
+          ErrorCode.INVALID_REQUEST,
+          "Đơn hàng không ở trạng thái chờ thanh toán (PENDING_PAYMENT), không thể tạo mã QR.");
     }
 
     int expireMins = Math.max(bankTransferConfig.getExpireMinutes(), 1);
@@ -201,10 +211,14 @@ public class PaymentService {
                         ErrorCode.INVALID_REQUEST,
                         "Không tìm thấy giao dịch thanh toán ID " + paymentId));
 
-    Order order = payment.getOrder();
-    if (order == null) {
+    Order paymentOrder = payment.getOrder();
+    if (paymentOrder == null || paymentOrder.getOrderId() == null) {
       throw new AppException(ErrorCode.ORDER_NOT_FOUND);
     }
+    Order order =
+        orderRepository
+            .findByIdForUpdate(paymentOrder.getOrderId())
+            .orElseThrow(() -> new AppException(ErrorCode.ORDER_NOT_FOUND));
 
     boolean isOwner =
         order.getUser() != null && user.getUserId().equals(order.getUser().getUserId());
@@ -259,22 +273,25 @@ public class PaymentService {
     order.setUpdatedAt(now);
     orderRepository.save(order);
 
-    Map<String, Object> payload = new java.util.HashMap<>();
-    payload.put("paymentId", payment.getPaymentId());
-    payload.put("orderId", order.getOrderId());
-    payload.put("orderCode", order.getOrderCode() != null ? order.getOrderCode() : "");
-    payload.put(
-        "transactionRef", payment.getTransactionRef() != null ? payment.getTransactionRef() : "");
-    payload.put("amount", payment.getAmount() != null ? payment.getAmount() : BigDecimal.ZERO);
-    payload.put("status", "SUCCESS");
-    payload.put("paidAt", now.toString());
+    PaymentResultEvent resultEvent =
+        PaymentResultEvent.builder()
+            .orderId(order.getOrderId())
+            .orderCode(order.getOrderCode() != null ? order.getOrderCode() : "")
+            .success(true)
+            .paymentMethod(
+                payment.getPaymentMethod() != null ? payment.getPaymentMethod() : "BANK_TRANSFER")
+            .amount(payment.getAmount() != null ? payment.getAmount() : BigDecimal.ZERO)
+            .transactionRef(
+                payment.getTransactionRef() != null ? payment.getTransactionRef() : "")
+            .message("Thanh toán QR Demo thành công")
+            .build();
 
-    outboxService.saveProcessedEvent(
+    outboxService.saveEvent(
         "PAYMENT",
         order.getOrderCode() != null ? order.getOrderCode() : String.valueOf(order.getOrderId()),
         "PaymentSucceeded",
         KafkaTopics.PAYMENT_EVENTS,
-        payload);
+        resultEvent);
 
     if (portalEventPublisher != null) {
       portalEventPublisher.publish(
@@ -317,10 +334,14 @@ public class PaymentService {
                         ErrorCode.INVALID_REQUEST,
                         "Không tìm thấy giao dịch thanh toán ID " + paymentId));
 
-    Order order = payment.getOrder();
-    if (order == null) {
+    Order paymentOrder = payment.getOrder();
+    if (paymentOrder == null || paymentOrder.getOrderId() == null) {
       throw new AppException(ErrorCode.ORDER_NOT_FOUND);
     }
+    Order order =
+        orderRepository
+            .findByIdForUpdate(paymentOrder.getOrderId())
+            .orElseThrow(() -> new AppException(ErrorCode.ORDER_NOT_FOUND));
 
     boolean isOwner =
         order.getUser() != null && user.getUserId().equals(order.getUser().getUserId());
@@ -368,21 +389,25 @@ public class PaymentService {
     order.setUpdatedAt(now);
     orderRepository.save(order);
 
-    Map<String, Object> failPayload = new java.util.HashMap<>();
-    failPayload.put("paymentId", payment.getPaymentId());
-    failPayload.put("orderId", order.getOrderId());
-    failPayload.put("orderCode", order.getOrderCode() != null ? order.getOrderCode() : "");
-    failPayload.put(
-        "transactionRef", payment.getTransactionRef() != null ? payment.getTransactionRef() : "");
-    failPayload.put("reason", failReason);
-    failPayload.put("status", "FAILED");
+    PaymentResultEvent failEvent =
+        PaymentResultEvent.builder()
+            .orderId(order.getOrderId())
+            .orderCode(order.getOrderCode() != null ? order.getOrderCode() : "")
+            .success(false)
+            .paymentMethod(
+                payment.getPaymentMethod() != null ? payment.getPaymentMethod() : "BANK_TRANSFER")
+            .amount(payment.getAmount() != null ? payment.getAmount() : BigDecimal.ZERO)
+            .transactionRef(
+                payment.getTransactionRef() != null ? payment.getTransactionRef() : "")
+            .message(failReason)
+            .build();
 
-    outboxService.saveProcessedEvent(
+    outboxService.saveEvent(
         "PAYMENT",
         order.getOrderCode() != null ? order.getOrderCode() : String.valueOf(order.getOrderId()),
         "PaymentFailed",
         KafkaTopics.PAYMENT_EVENTS,
-        failPayload);
+        failEvent);
 
     return SimulateCallbackResponse.builder()
         .paymentId(payment.getPaymentId())
@@ -425,11 +450,29 @@ public class PaymentService {
           "Giao dịch đã hoàn tất, bị hủy hoặc hết hạn, không thể xử lý callback.");
     }
 
-    if (order != null
-        && ("CANCELLED".equalsIgnoreCase(order.getStatus())
-            || "REFUNDED".equalsIgnoreCase(order.getStatus()))) {
-      throw new AppException(
-          ErrorCode.INVALID_REQUEST, "Đơn hàng đã hủy hoặc hoàn tiền, không thể xử lý callback.");
+    if (order != null) {
+      String orderStatus = order.getStatus();
+      if ("CANCELLED".equalsIgnoreCase(orderStatus)
+          || "REFUNDED".equalsIgnoreCase(orderStatus)) {
+        throw new AppException(
+            ErrorCode.INVALID_REQUEST,
+            "Đơn hàng đã hủy hoặc hoàn tiền, không thể xử lý callback.");
+      }
+      if (!OrderStatus.PENDING_PAYMENT.name().equalsIgnoreCase(orderStatus)
+          && !OrderStatus.WAITING_CONFIRMATION.name().equalsIgnoreCase(orderStatus)) {
+        throw new AppException(
+            ErrorCode.INVALID_REQUEST,
+            "Đơn hàng không ở trạng thái chờ thanh toán hoặc chờ xác nhận, không thể xử lý callback.");
+      }
+      String payStatus = order.getPaymentStatus();
+      if (ORDER_PAID.equalsIgnoreCase(payStatus)
+          || PaymentStatus.SUCCESS.name().equalsIgnoreCase(payStatus)
+          || PaymentStatus.REFUNDED.name().equalsIgnoreCase(payStatus)
+          || PaymentStatus.PARTIALLY_REFUNDED.name().equalsIgnoreCase(payStatus)) {
+        throw new AppException(
+            ErrorCode.INVALID_REQUEST,
+            "Đơn hàng đã thanh toán hoặc hoàn tiền, không thể xử lý callback.");
+      }
     }
 
     if (request.getAmount() != null
@@ -507,8 +550,7 @@ public class PaymentService {
           ErrorCode.INVALID_REQUEST,
           "Đơn hàng đã bị hủy hoặc hết hạn thanh toán.");
     }
-    if (!OrderStatus.PENDING_PAYMENT.name().equalsIgnoreCase(status)
-        && !OrderStatus.PENDING.name().equalsIgnoreCase(status)) {
+    if (!OrderStatus.PENDING_PAYMENT.name().equalsIgnoreCase(status)) {
       throw new AppException(
           ErrorCode.INVALID_REQUEST,
           "Đơn hàng không ở trạng thái chờ thanh toán, không thể giả lập.");

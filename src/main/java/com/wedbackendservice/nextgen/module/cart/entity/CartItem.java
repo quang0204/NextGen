@@ -15,7 +15,13 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Table(name = "cart_items")
+@Table(
+    name = "cart_items",
+    uniqueConstraints = {
+      @UniqueConstraint(
+          name = "uk_cart_items_cart_variant",
+          columnNames = {"cart_cart_id", "variant_variant_id"})
+    })
 @EntityListeners(AuditingEntityListener.class)
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class CartItem {

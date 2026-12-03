@@ -39,6 +39,7 @@ public class ReturnRequest {
 
   BigDecimal refundAmount;
 
+  @Column(columnDefinition = "TEXT")
   String evidenceImages;
 
   String bankName;

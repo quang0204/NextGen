@@ -1,23 +1,44 @@
 server:
   port: ${PORT:8080}
-  forward-headers-strategy: framework
+  forward-headers-strategy: native
+  tomcat:
+    remoteip:
+      internal-proxies: ${TRUSTED_PROXY_REGEX:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|169\.254\.\d{1,3}\.\d{1,3}|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.1[6-9]{1}\.\d{1,3}\.\d{1,3}|172\.2[0-9]{1}\.\d{1,3}\.\d{1,3}|172\.3[0-1]{1}\.\d{1,3}\.\d{1,3}|0:0:0:0:0:0:0:1|::1}
   servlet :
     context-path : /nextgen
 spring:
+  config:
+    import: optional:file:.env[.properties]
   application:
     name: NextGen
   datasource:
     url: ${DB_URL:jdbc:mysql://localhost:3306/NextGen?createDatabaseIfNotExist=true}
     username: ${DB_USERNAME:root}
-    password: ${DB_PASSWORD:quang}
+    password: ${DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX:20}
+      minimum-idle: ${DB_POOL_MIN_IDLE:5}
+      connection-timeout: 10000
   jpa:
+    open-in-view: false
     hibernate:
       ddl-auto: ${JPA_DDL_AUTO:update}
+    properties:
+      hibernate:
+        jdbc:
+          batch_size: 50
+        order_inserts: true
+        order_updates: true
+        default_batch_fetch_size: 32
     show-sql: false
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+    enabled: ${LIQUIBASE_ENABLED:true}
   data:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
     repositories:
       enabled: false
   kafka:
@@ -33,8 +54,8 @@ spring:
   mail:
     host: smtp.gmail.com
     port: 587
-    username: ${MAIL_USERNAME:trinhquang02042004@gmail.com}
-    password: ${MAIL_PASSWORD:jhulqdodkwntctac}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
     properties:
       mail:
         smtp:
@@ -44,8 +65,8 @@ spring:
           connectiontimeout: 5000
           timeout: 10000
           writetimeout: 5000
-jwt :
-  signed-key: ${JWT_SECRET_KEY:prH5KZ52uBeUkW8r83pntzBa7vaIqeXc0U7Lmsw59Kopq8wwcIVDk01eAew1XS97cwh3M8a3PHH6CVwVJkv9dA}
+jwt:
+  signed-key: ${JWT_SECRET_KEY:}
   access-expiration: ${JWT_ACCESS_EXPIRATION:1800}
   refresh-expiration: ${JWT_REFRESH_EXPIRATION:604800}
 app:
@@ -61,11 +82,11 @@ app:
     provider: esms
     esms:
       api-url: https://rest.esms.vn/MainService.svc/json/SendMultipleMessage_V4_post_json/
-      api-key: ${SMS_API_KEY:6168A34E408B266034DEC13ED2CC94}
-      secret-key: ${SMS_SECRET_KEY:A2B5CD0D82013EE90274CE05BA0881}
+      api-key: ${SMS_API_KEY:}
+      secret-key: ${SMS_SECRET_KEY:}
       brandname: ${SMS_BRANDNAME:Baotrixemay}
       type: ${SMS_TYPE:2}
-      sandbox: ${SMS_SANDBOX:0}
+      sandbox: ${SMS_SANDBOX:1}
       otp-template: "${SMS_OTP_TEMPLATE:Ma xac nhan cua ban la %s}"
       connect-timeout-ms: ${SMS_CONNECT_TIMEOUT_MS:5000}
       read-timeout-ms: ${SMS_READ_TIMEOUT_MS:10000}
@@ -81,8 +102,8 @@ payment:
 minio:
   endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
   public-endpoint: ${MINIO_PUBLIC_ENDPOINT:http://localhost:9000}
-  access-key: ${MINIO_ACCESS_KEY:minioadmin}
-  secret-key: ${MINIO_SECRET_KEY:minioadmin}
+  access-key: ${MINIO_ACCESS_KEY:}
+  secret-key: ${MINIO_SECRET_KEY:}
   region: ${MINIO_REGION:us-east-1}
   bucket:
     products: ${MINIO_BUCKET_PRODUCTS:products}

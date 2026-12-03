@@ -1,0 +1,989 @@
+databaseChangeLog:
+  - changeSet:
+      id: 001-create-users
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              tableName: users
+      changes:
+        - createTable:
+            tableName: users
+            columns:
+              - column: { name: user_id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: role, type: VARCHAR(255) }
+              - column: { name: full_name, type: VARCHAR(255) }
+              - column: { name: email, type: VARCHAR(255), constraints: { nullable: false } }
+              - column: { name: phone, type: VARCHAR(255) }
+              - column: { name: password_hash, type: VARCHAR(255) }
+              - column: { name: status, type: VARCHAR(255) }
+              - column: { name: lock_reason, type: VARCHAR(255) }
+              - column: { name: token_version, type: BIGINT, defaultValueNumeric: 0, constraints: { nullable: false } }
+              - column: { name: created_at, type: DATETIME(6) }
+              - column: { name: updated_at, type: DATETIME(6) }
+
+  - changeSet:
+      id: 001-create-user-addresses
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              tableName: user_addresses
+      changes:
+        - createTable:
+            tableName: user_addresses
+            columns:
+              - column: { name: address_id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: user_user_id, type: BIGINT }
+              - column: { name: recipient_name, type: VARCHAR(255) }
+              - column: { name: phone, type: VARCHAR(255) }
+              - column: { name: address_line, type: VARCHAR(255) }
+              - column: { name: is_default, type: BOOLEAN }
+              - column: { name: created_at, type: DATETIME(6) }
+              - column: { name: updated_at, type: DATETIME(6) }
+        - addForeignKeyConstraint:
+            baseTableName: user_addresses
+            baseColumnNames: user_user_id
+            referencedTableName: users
+            referencedColumnNames: user_id
+            constraintName: fk_user_addresses_user
+
+  - changeSet:
+      id: 001-create-categories
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              tableName: categories
+      changes:
+        - createTable:
+            tableName: categories
+            columns:
+              - column: { name: category_id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: parent_category_id, type: BIGINT }
+              - column: { name: category_name, type: VARCHAR(255) }
+              - column: { name: description, type: VARCHAR(255) }
+              - column: { name: slug, type: VARCHAR(255) }
+              - column: { name: variant_schema, type: JSON }
+              - column: { name: is_active, type: BOOLEAN }
+              - column: { name: created_at, type: DATETIME(6) }
+              - column: { name: updated_at, type: DATETIME(6) }
+        - addForeignKeyConstraint:
+            baseTableName: categories
+            baseColumnNames: parent_category_id
+            referencedTableName: categories
+            referencedColumnNames: category_id
+            constraintName: fk_categories_parent
+
+  - changeSet:
+      id: 001-create-brands
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              tableName: brands
+      changes:
+        - createTable:
+            tableName: brands
+            columns:
+              - column: { name: brand_id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: brand_name, type: VARCHAR(255) }
+              - column: { name: logo_url, type: "${text_type}" }
+              - column: { name: slug, type: VARCHAR(255) }
+              - column: { name: description, type: VARCHAR(255) }
+              - column: { name: is_active, type: BOOLEAN }
+              - column: { name: created_at, type: DATETIME(6) }
+              - column: { name: updated_at, type: DATETIME(6) }
+
+  - changeSet:
+      id: 001-create-category-brands
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              tableName: category_brands
+      changes:
+        - createTable:
+            tableName: category_brands
+            columns:
+              - column: { name: brand_id, type: BIGINT, constraints: { nullable: false } }
+              - column: { name: category_id, type: BIGINT, constraints: { nullable: false } }
+        - addPrimaryKey:
+            tableName: category_brands
+            columnNames: brand_id, category_id
+            constraintName: pk_category_brands
+        - addForeignKeyConstraint:
+            baseTableName: category_brands
+            baseColumnNames: brand_id
+            referencedTableName: brands
+            referencedColumnNames: brand_id
+            constraintName: fk_category_brands_brand
+        - addForeignKeyConstraint:
+            baseTableName: category_brands
+            baseColumnNames: category_id
+            referencedTableName: categories
+            referencedColumnNames: category_id
+            constraintName: fk_category_brands_category
+
+  - changeSet:
+      id: 001-create-products
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              tableName: products
+      changes:
+        - createTable:
+            tableName: products
+            columns:
+              - column: { name: product_id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: category_category_id, type: BIGINT }
+              - column: { name: brand_brand_id, type: BIGINT }
+              - column: { name: product_name, type: VARCHAR(255) }
+              - column: { name: slug, type: VARCHAR(255) }
+              - column: { name: description, type: "${text_type}" }
+              - column: { name: base_price, type: "DECIMAL(38, 2)" }
+              - column: { name: thumbnail_url, type: VARCHAR(1000) }
+              - column: { name: status, type: VARCHAR(255) }
+              - column: { name: warranty_policy, type: "${text_type}" }
+              - column: { name: created_at, type: DATETIME(6) }
+              - column: { name: updated_at, type: DATETIME(6) }
+        - addForeignKeyConstraint:
+            baseTableName: products
+            baseColumnNames: category_category_id
+            referencedTableName: categories
+            referencedColumnNames: category_id
+            constraintName: fk_products_category
+        - addForeignKeyConstraint:
+            baseTableName: products
+            baseColumnNames: brand_brand_id
+            referencedTableName: brands
+            referencedColumnNames: brand_id
+            constraintName: fk_products_brand
+
+  - changeSet:
+      id: 001-create-product-variants
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              tableName: product_variants
+      changes:
+        - createTable:
+            tableName: product_variants
+            columns:
+              - column: { name: variant_id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: product_product_id, type: BIGINT }
+              - column: { name: sku, type: VARCHAR(255) }
+              - column: { name: variant_name, type: VARCHAR(255) }
+              - column: { name: price, type: "DECIMAL(38, 2)" }
+              - column: { name: compare_at_price, type: "DECIMAL(38, 2)" }
+              - column: { name: color, type: VARCHAR(255) }
+              - column: { name: ram_gb, type: INT }
+              - column: { name: rom_gb, type: INT }
+              - column: { name: connection_type, type: VARCHAR(255) }
+              - column: { name: attributes, type: JSON }
+              - column: { name: image_url, type: VARCHAR(1000) }
+              - column: { name: status, type: VARCHAR(255) }
+              - column: { name: created_at, type: DATETIME(6) }
+              - column: { name: updated_at, type: DATETIME(6) }
+        - addForeignKeyConstraint:
+            baseTableName: product_variants
+            baseColumnNames: product_product_id
+            referencedTableName: products
+            referencedColumnNames: product_id
+            constraintName: fk_product_variants_product
+
+  - changeSet:
+      id: 001-create-product-images
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              tableName: product_images
+      changes:
+        - createTable:
+            tableName: product_images
+            columns:
+              - column: { name: image_id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: product_product_id, type: BIGINT }
+              - column: { name: image_url, type: VARCHAR(1000) }
+              - column: { name: display_order, type: INT }
+              - column: { name: is_primary, type: BOOLEAN }
+              - column: { name: bucket, type: VARCHAR(100) }
+              - column: { name: object_key, type: VARCHAR(500) }
+              - column: { name: original_file_name, type: VARCHAR(255) }
+              - column: { name: content_type, type: VARCHAR(100) }
+              - column: { name: file_size, type: BIGINT }
+              - column: { name: etag, type: VARCHAR(100) }
+              - column: { name: created_at, type: DATETIME(6) }
+        - addForeignKeyConstraint:
+            baseTableName: product_images
+            baseColumnNames: product_product_id
+            referencedTableName: products
+            referencedColumnNames: product_id
+            constraintName: fk_product_images_product
+
+  - changeSet:
+      id: 001-create-product-specs
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              tableName: product_specs
+      changes:
+        - createTable:
+            tableName: product_specs
+            columns:
+              - column: { name: spec_id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: product_product_id, type: BIGINT }
+              - column: { name: group_name, type: VARCHAR(255) }
+              - column: { name: spec_name, type: VARCHAR(255) }
+              - column: { name: spec_value, type: VARCHAR(255) }
+              - column: { name: sort_order, type: INT }
+              - column: { name: created_at, type: DATETIME(6) }
+        - addForeignKeyConstraint:
+            baseTableName: product_specs
+            baseColumnNames: product_product_id
+            referencedTableName: products
+            referencedColumnNames: product_id
+            constraintName: fk_product_specs_product
+
+  - changeSet:
+      id: 001-create-vouchers
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              tableName: vouchers
+      changes:
+        - createTable:
+            tableName: vouchers
+            columns:
+              - column: { name: voucher_id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: voucher_code, type: VARCHAR(255) }
+              - column: { name: voucher_name, type: VARCHAR(255) }
+              - column: { name: discount_type, type: VARCHAR(255) }
+              - column: { name: discount_value, type: "DECIMAL(38, 2)" }
+              - column: { name: min_order_value, type: "DECIMAL(38, 2)" }
+              - column: { name: max_discount_amount, type: "DECIMAL(38, 2)" }
+              - column: { name: usage_limit, type: INT }
+              - column: { name: used_count, type: INT }
+              - column: { name: start_date, type: DATETIME(6) }
+              - column: { name: end_date, type: DATETIME(6) }
+              - column: { name: is_active, type: BOOLEAN }
+              - column: { name: created_at, type: DATETIME(6) }
+              - column: { name: updated_at, type: DATETIME(6) }
+
+  - changeSet:
+      id: 001-create-promotions
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              tableName: promotions
+      changes:
+        - createTable:
+            tableName: promotions
+            columns:
+              - column: { name: promotion_id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: created_by_user_id, type: BIGINT }
+              - column: { name: promotion_name, type: VARCHAR(255) }
+              - column: { name: description, type: VARCHAR(255) }
+              - column: { name: discount_type, type: VARCHAR(255) }
+              - column: { name: discount_value, type: "DECIMAL(38, 2)" }
+              - column: { name: start_date, type: DATETIME(6) }
+              - column: { name: end_date, type: DATETIME(6) }
+              - column: { name: status, type: VARCHAR(255) }
+              - column: { name: is_active, type: BOOLEAN }
+              - column: { name: created_at, type: DATETIME(6) }
+              - column: { name: updated_at, type: DATETIME(6) }
+        - addForeignKeyConstraint:
+            baseTableName: promotions
+            baseColumnNames: created_by_user_id
+            referencedTableName: users
+            referencedColumnNames: user_id
+            constraintName: fk_promotions_created_by
+
+  - changeSet:
+      id: 001-create-promotion-variants
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              tableName: promotion_variants
+      changes:
+        - createTable:
+            tableName: promotion_variants
+            columns:
+              - column: { name: promo_variant_id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: promotion_promotion_id, type: BIGINT }
+              - column: { name: variant_variant_id, type: BIGINT }
+              - column: { name: promotional_price, type: "DECIMAL(38, 2)" }
+              - column: { name: created_at, type: DATETIME(6) }
+        - addForeignKeyConstraint:
+            baseTableName: promotion_variants
+            baseColumnNames: promotion_promotion_id
+            referencedTableName: promotions
+            referencedColumnNames: promotion_id
+            constraintName: fk_promotion_variants_promotion
+        - addForeignKeyConstraint:
+            baseTableName: promotion_variants
+            baseColumnNames: variant_variant_id
+            referencedTableName: product_variants
+            referencedColumnNames: variant_id
+            constraintName: fk_promotion_variants_variant
+
+  - changeSet:
+      id: 001-create-carts
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              tableName: carts
+      changes:
+        - createTable:
+            tableName: carts
+            columns:
+              - column: { name: cart_id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: user_user_id, type: BIGINT, constraints: { unique: true } }
+              - column: { name: created_at, type: DATETIME(6) }
+              - column: { name: updated_at, type: DATETIME(6) }
+        - addForeignKeyConstraint:
+            baseTableName: carts
+            baseColumnNames: user_user_id
+            referencedTableName: users
+            referencedColumnNames: user_id
+            constraintName: fk_carts_user
+
+  - changeSet:
+      id: 001-create-cart-items
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              tableName: cart_items
+      changes:
+        - createTable:
+            tableName: cart_items
+            columns:
+              - column: { name: cart_item_id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: cart_cart_id, type: BIGINT }
+              - column: { name: variant_variant_id, type: BIGINT }
+              - column: { name: quantity, type: INT }
+              - column: { name: created_at, type: DATETIME(6) }
+              - column: { name: updated_at, type: DATETIME(6) }
+        - addForeignKeyConstraint:
+            baseTableName: cart_items
+            baseColumnNames: cart_cart_id
+            referencedTableName: carts
+            referencedColumnNames: cart_id
+            constraintName: fk_cart_items_cart
+        - addForeignKeyConstraint:
+            baseTableName: cart_items
+            baseColumnNames: variant_variant_id
+            referencedTableName: product_variants
+            referencedColumnNames: variant_id
+            constraintName: fk_cart_items_variant
+
+  - changeSet:
+      id: 001-create-wishlists
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              tableName: wishlists
+      changes:
+        - createTable:
+            tableName: wishlists
+            columns:
+              - column: { name: wishlist_id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: user_user_id, type: BIGINT }
+              - column: { name: product_product_id, type: BIGINT }
+              - column: { name: created_at, type: DATETIME(6) }
+        - addForeignKeyConstraint:
+            baseTableName: wishlists
+            baseColumnNames: user_user_id
+            referencedTableName: users
+            referencedColumnNames: user_id
+            constraintName: fk_wishlists_user
+        - addForeignKeyConstraint:
+            baseTableName: wishlists
+            baseColumnNames: product_product_id
+            referencedTableName: products
+            referencedColumnNames: product_id
+            constraintName: fk_wishlists_product
+
+  - changeSet:
+      id: 001-create-orders
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              tableName: orders
+      changes:
+        - createTable:
+            tableName: orders
+            columns:
+              - column: { name: order_id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: user_user_id, type: BIGINT }
+              - column: { name: voucher_voucher_id, type: BIGINT }
+              - column: { name: order_code, type: VARCHAR(64), constraints: { nullable: false, unique: true } }
+              - column: { name: total_amount, type: "DECIMAL(38, 2)" }
+              - column: { name: discount_amount, type: "DECIMAL(38, 2)" }
+              - column: { name: shipping_fee, type: "DECIMAL(38, 2)" }
+              - column: { name: final_amount, type: "DECIMAL(38, 2)" }
+              - column: { name: status, type: VARCHAR(255) }
+              - column: { name: payment_method, type: VARCHAR(255) }
+              - column: { name: payment_status, type: VARCHAR(255) }
+              - column: { name: shipping_address, type: "${text_type}" }
+              - column: { name: recipient_name, type: VARCHAR(255) }
+              - column: { name: recipient_phone, type: VARCHAR(255) }
+              - column: { name: note, type: "${text_type}" }
+              - column: { name: cancel_reason, type: "${text_type}" }
+              - column: { name: refund_bank_name, type: VARCHAR(100) }
+              - column: { name: refund_account_number, type: VARCHAR(64) }
+              - column: { name: refund_account_holder, type: VARCHAR(120) }
+              - column: { name: refund_transaction_ref, type: VARCHAR(100) }
+              - column: { name: refunded_at, type: DATETIME(6) }
+              - column: { name: completed_at, type: DATETIME(6) }
+              - column: { name: version, type: BIGINT }
+              - column: { name: created_at, type: DATETIME(6) }
+              - column: { name: updated_at, type: DATETIME(6) }
+        - addForeignKeyConstraint:
+            baseTableName: orders
+            baseColumnNames: user_user_id
+            referencedTableName: users
+            referencedColumnNames: user_id
+            constraintName: fk_orders_user
+        - addForeignKeyConstraint:
+            baseTableName: orders
+            baseColumnNames: voucher_voucher_id
+            referencedTableName: vouchers
+            referencedColumnNames: voucher_id
+            constraintName: fk_orders_voucher
+
+  - changeSet:
+      id: 001-create-order-items
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              tableName: order_items
+      changes:
+        - createTable:
+            tableName: order_items
+            columns:
+              - column: { name: order_item_id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: order_order_id, type: BIGINT }
+              - column: { name: variant_variant_id, type: BIGINT }
+              - column: { name: sku_snapshot, type: VARCHAR(255) }
+              - column: { name: product_name_snapshot, type: VARCHAR(255) }
+              - column: { name: color_snapshot, type: VARCHAR(255) }
+              - column: { name: rom_snapshot, type: VARCHAR(255) }
+              - column: { name: image_url, type: VARCHAR(255) }
+              - column: { name: price, type: "DECIMAL(38, 2)" }
+              - column: { name: quantity, type: INT }
+              - column: { name: total_price, type: "DECIMAL(38, 2)" }
+              - column: { name: created_at, type: DATETIME(6) }
+        - addForeignKeyConstraint:
+            baseTableName: order_items
+            baseColumnNames: order_order_id
+            referencedTableName: orders
+            referencedColumnNames: order_id
+            constraintName: fk_order_items_order
+        - addForeignKeyConstraint:
+            baseTableName: order_items
+            baseColumnNames: variant_variant_id
+            referencedTableName: product_variants
+            referencedColumnNames: variant_id
+            constraintName: fk_order_items_variant
+
+  - changeSet:
+      id: 001-create-order-status-history
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              tableName: order_status_history
+      changes:
+        - createTable:
+            tableName: order_status_history
+            columns:
+              - column: { name: history_id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: order_order_id, type: BIGINT }
+              - column: { name: changed_by_user_id, type: BIGINT }
+              - column: { name: previous_status, type: VARCHAR(255) }
+              - column: { name: new_status, type: VARCHAR(255) }
+              - column: { name: note, type: VARCHAR(255) }
+              - column: { name: created_at, type: DATETIME(6) }
+        - addForeignKeyConstraint:
+            baseTableName: order_status_history
+            baseColumnNames: order_order_id
+            referencedTableName: orders
+            referencedColumnNames: order_id
+            constraintName: fk_order_status_history_order
+        - addForeignKeyConstraint:
+            baseTableName: order_status_history
+            baseColumnNames: changed_by_user_id
+            referencedTableName: users
+            referencedColumnNames: user_id
+            constraintName: fk_order_status_history_user
+
+  - changeSet:
+      id: 001-create-return-requests
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              tableName: return_requests
+      changes:
+        - createTable:
+            tableName: return_requests
+            columns:
+              - column: { name: return_id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: order_order_id, type: BIGINT }
+              - column: { name: requested_by_user_id, type: BIGINT }
+              - column: { name: inspected_by_user_id, type: BIGINT }
+              - column: { name: reason, type: VARCHAR(255) }
+              - column: { name: status, type: VARCHAR(255) }
+              - column: { name: refund_amount, type: "DECIMAL(38, 2)" }
+              - column: { name: evidence_images, type: "${text_type}" }
+              - column: { name: bank_name, type: VARCHAR(255) }
+              - column: { name: bank_account_number, type: VARCHAR(255) }
+              - column: { name: bank_account_holder, type: VARCHAR(255) }
+              - column: { name: inspection_result, type: VARCHAR(255) }
+              - column: { name: reject_reason, type: VARCHAR(255) }
+              - column: { name: requested_items, type: "${text_type}" }
+              - column: { name: restocked_items, type: "${text_type}" }
+              - column: { name: admin_note, type: VARCHAR(255) }
+              - column: { name: inspected_at, type: DATETIME(6) }
+              - column: { name: approved_at, type: DATETIME(6) }
+              - column: { name: created_at, type: DATETIME(6) }
+              - column: { name: updated_at, type: DATETIME(6) }
+        - addForeignKeyConstraint:
+            baseTableName: return_requests
+            baseColumnNames: order_order_id
+            referencedTableName: orders
+            referencedColumnNames: order_id
+            constraintName: fk_return_requests_order
+        - addForeignKeyConstraint:
+            baseTableName: return_requests
+            baseColumnNames: requested_by_user_id
+            referencedTableName: users
+            referencedColumnNames: user_id
+            constraintName: fk_return_requests_requested_by
+        - addForeignKeyConstraint:
+            baseTableName: return_requests
+            baseColumnNames: inspected_by_user_id
+            referencedTableName: users
+            referencedColumnNames: user_id
+            constraintName: fk_return_requests_inspected_by
+
+  - changeSet:
+      id: 001-create-payments
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              tableName: payments
+      changes:
+        - createTable:
+            tableName: payments
+            columns:
+              - column: { name: payment_id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: order_order_id, type: BIGINT }
+              - column: { name: payment_method, type: VARCHAR(255) }
+              - column: { name: payment_provider, type: VARCHAR(255) }
+              - column: { name: amount, type: "DECIMAL(38, 2)" }
+              - column: { name: transaction_ref, type: VARCHAR(255) }
+              - column: { name: status, type: VARCHAR(255) }
+              - column: { name: paid_at, type: DATETIME(6) }
+              - column: { name: created_at, type: DATETIME(6) }
+              - column: { name: updated_at, type: DATETIME(6) }
+        - addForeignKeyConstraint:
+            baseTableName: payments
+            baseColumnNames: order_order_id
+            referencedTableName: orders
+            referencedColumnNames: order_id
+            constraintName: fk_payments_order
+
+  - changeSet:
+      id: 001-create-shipments
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              tableName: shipments
+      changes:
+        - createTable:
+            tableName: shipments
+            columns:
+              - column: { name: shipment_id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: order_order_id, type: BIGINT }
+              - column: { name: updated_by_user_id, type: BIGINT }
+              - column: { name: tracking_number, type: VARCHAR(255) }
+              - column: { name: carrier_name, type: VARCHAR(255) }
+              - column: { name: shipping_status, type: VARCHAR(255) }
+              - column: { name: estimated_delivery, type: DATETIME(6) }
+              - column: { name: shipped_at, type: DATETIME(6) }
+              - column: { name: delivered_at, type: DATETIME(6) }
+              - column: { name: fail_reason, type: VARCHAR(255) }
+              - column: { name: notes, type: VARCHAR(255) }
+              - column: { name: recipient_name, type: VARCHAR(255) }
+              - column: { name: recipient_phone, type: VARCHAR(255) }
+              - column: { name: shipping_address, type: VARCHAR(255) }
+              - column: { name: cod_amount, type: "DECIMAL(38, 2)" }
+              - column: { name: version, type: BIGINT }
+              - column: { name: created_at, type: DATETIME(6) }
+              - column: { name: updated_at, type: DATETIME(6) }
+        - addForeignKeyConstraint:
+            baseTableName: shipments
+            baseColumnNames: order_order_id
+            referencedTableName: orders
+            referencedColumnNames: order_id
+            constraintName: fk_shipments_order
+        - addForeignKeyConstraint:
+            baseTableName: shipments
+            baseColumnNames: updated_by_user_id
+            referencedTableName: users
+            referencedColumnNames: user_id
+            constraintName: fk_shipments_updated_by
+
+  - changeSet:
+      id: 001-create-inventories
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              tableName: inventories
+      changes:
+        - createTable:
+            tableName: inventories
+            columns:
+              - column: { name: inventory_id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: variant_variant_id, type: BIGINT, constraints: { unique: true } }
+              - column: { name: quantity, type: INT }
+              - column: { name: reserved_quantity, type: INT }
+              - column: { name: min_threshold, type: INT }
+              - column: { name: updated_at, type: DATETIME(6) }
+        - addForeignKeyConstraint:
+            baseTableName: inventories
+            baseColumnNames: variant_variant_id
+            referencedTableName: product_variants
+            referencedColumnNames: variant_id
+            constraintName: fk_inventories_variant
+
+  - changeSet:
+      id: 001-create-inventory-transactions
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              tableName: inventory_transactions
+      changes:
+        - createTable:
+            tableName: inventory_transactions
+            columns:
+              - column: { name: txn_id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: variant_variant_id, type: BIGINT }
+              - column: { name: order_order_id, type: BIGINT }
+              - column: { name: performed_by_user_id, type: BIGINT }
+              - column: { name: transaction_type, type: VARCHAR(255) }
+              - column: { name: form_code, type: VARCHAR(255) }
+              - column: { name: quantity, type: INT }
+              - column: { name: qty_before, type: INT }
+              - column: { name: qty_after, type: INT }
+              - column: { name: reason, type: VARCHAR(255) }
+              - column: { name: created_at, type: DATETIME(6) }
+        - addForeignKeyConstraint:
+            baseTableName: inventory_transactions
+            baseColumnNames: variant_variant_id
+            referencedTableName: product_variants
+            referencedColumnNames: variant_id
+            constraintName: fk_inventory_transactions_variant
+        - addForeignKeyConstraint:
+            baseTableName: inventory_transactions
+            baseColumnNames: order_order_id
+            referencedTableName: orders
+            referencedColumnNames: order_id
+            constraintName: fk_inventory_transactions_order
+        - addForeignKeyConstraint:
+            baseTableName: inventory_transactions
+            baseColumnNames: performed_by_user_id
+            referencedTableName: users
+            referencedColumnNames: user_id
+            constraintName: fk_inventory_transactions_user
+
+  - changeSet:
+      id: 001-create-stock-reservations
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              tableName: stock_reservations
+      changes:
+        - createTable:
+            tableName: stock_reservations
+            columns:
+              - column: { name: reservation_id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: order_order_id, type: BIGINT }
+              - column: { name: variant_variant_id, type: BIGINT }
+              - column: { name: quantity, type: INT }
+              - column: { name: status, type: VARCHAR(255) }
+              - column: { name: expires_at, type: DATETIME(6) }
+              - column: { name: created_at, type: DATETIME(6) }
+              - column: { name: updated_at, type: DATETIME(6) }
+        - addForeignKeyConstraint:
+            baseTableName: stock_reservations
+            baseColumnNames: order_order_id
+            referencedTableName: orders
+            referencedColumnNames: order_id
+            constraintName: fk_stock_reservations_order
+        - addForeignKeyConstraint:
+            baseTableName: stock_reservations
+            baseColumnNames: variant_variant_id
+            referencedTableName: product_variants
+            referencedColumnNames: variant_id
+            constraintName: fk_stock_reservations_variant
+
+  - changeSet:
+      id: 001-create-reviews
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              tableName: reviews
+      changes:
+        - createTable:
+            tableName: reviews
+            columns:
+              - column: { name: review_id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: order_item_order_item_id, type: BIGINT }
+              - column: { name: rating, type: INT, constraints: { nullable: false } }
+              - column: { name: comment, type: "${text_type}" }
+              - column: { name: is_verified_purchase, type: BOOLEAN }
+              - column: { name: status, type: VARCHAR(255) }
+              - column: { name: reply, type: "${text_type}" }
+              - column: { name: replied_at, type: DATETIME(6) }
+              - column: { name: created_at, type: DATETIME(6) }
+              - column: { name: updated_at, type: DATETIME(6) }
+        - addForeignKeyConstraint:
+            baseTableName: reviews
+            baseColumnNames: order_item_order_item_id
+            referencedTableName: order_items
+            referencedColumnNames: order_item_id
+            constraintName: fk_reviews_order_item
+
+  - changeSet:
+      id: 001-create-review-images
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              tableName: review_images
+      changes:
+        - createTable:
+            tableName: review_images
+            columns:
+              - column: { name: image_id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: review_id, type: BIGINT, constraints: { nullable: false } }
+              - column: { name: image_url, type: VARCHAR(500), constraints: { nullable: false } }
+              - column: { name: bucket, type: VARCHAR(100) }
+              - column: { name: object_key, type: VARCHAR(500) }
+              - column: { name: content_type, type: VARCHAR(50) }
+              - column: { name: file_size, type: BIGINT }
+              - column: { name: display_order, type: INT }
+              - column: { name: created_at, type: DATETIME(6) }
+        - addForeignKeyConstraint:
+            baseTableName: review_images
+            baseColumnNames: review_id
+            referencedTableName: reviews
+            referencedColumnNames: review_id
+            constraintName: fk_review_images_review
+
+  - changeSet:
+      id: 001-create-notifications
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              tableName: notifications
+      changes:
+        - createTable:
+            tableName: notifications
+            columns:
+              - column: { name: notification_id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: user_user_id, type: BIGINT }
+              - column: { name: order_order_id, type: BIGINT }
+              - column: { name: title, type: VARCHAR(255) }
+              - column: { name: content, type: "${text_type}" }
+              - column: { name: is_read, type: BOOLEAN }
+              - column: { name: created_at, type: DATETIME(6) }
+        - addForeignKeyConstraint:
+            baseTableName: notifications
+            baseColumnNames: user_user_id
+            referencedTableName: users
+            referencedColumnNames: user_id
+            constraintName: fk_notifications_user
+        - addForeignKeyConstraint:
+            baseTableName: notifications
+            baseColumnNames: order_order_id
+            referencedTableName: orders
+            referencedColumnNames: order_id
+            constraintName: fk_notifications_order
+
+  - changeSet:
+      id: 001-create-audit-logs
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              tableName: audit_logs
+      changes:
+        - createTable:
+            tableName: audit_logs
+            columns:
+              - column: { name: log_id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: user_user_id, type: BIGINT }
+              - column: { name: action, type: VARCHAR(255) }
+              - column: { name: entity_name, type: VARCHAR(255) }
+              - column: { name: entity_id, type: BIGINT }
+              - column: { name: old_value, type: "${text_type}" }
+              - column: { name: new_value, type: "${text_type}" }
+              - column: { name: created_at, type: DATETIME(6) }
+        - addForeignKeyConstraint:
+            baseTableName: audit_logs
+            baseColumnNames: user_user_id
+            referencedTableName: users
+            referencedColumnNames: user_id
+            constraintName: fk_audit_logs_user
+
+  - changeSet:
+      id: 001-create-faqs
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              tableName: faqs
+      changes:
+        - createTable:
+            tableName: faqs
+            columns:
+              - column: { name: faq_id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: question, type: "${text_type}" }
+              - column: { name: answer, type: "${text_type}" }
+              - column: { name: category, type: VARCHAR(255) }
+              - column: { name: display_order, type: INT }
+              - column: { name: is_active, type: BOOLEAN }
+              - column: { name: created_at, type: DATETIME(6) }
+              - column: { name: updated_at, type: DATETIME(6) }
+
+  - changeSet:
+      id: 001-create-support-tickets
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              tableName: support_tickets
+      changes:
+        - createTable:
+            tableName: support_tickets
+            columns:
+              - column: { name: ticket_id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: user_user_id, type: BIGINT }
+              - column: { name: handled_by_user_id, type: BIGINT }
+              - column: { name: subject, type: VARCHAR(255) }
+              - column: { name: description, type: "${text_type}" }
+              - column: { name: priority, type: VARCHAR(255) }
+              - column: { name: status, type: VARCHAR(255) }
+              - column: { name: resolution_note, type: "${text_type}" }
+              - column: { name: resolved_at, type: DATETIME(6) }
+              - column: { name: created_at, type: DATETIME(6) }
+              - column: { name: updated_at, type: DATETIME(6) }
+        - addForeignKeyConstraint:
+            baseTableName: support_tickets
+            baseColumnNames: user_user_id
+            referencedTableName: users
+            referencedColumnNames: user_id
+            constraintName: fk_support_tickets_user
+        - addForeignKeyConstraint:
+            baseTableName: support_tickets
+            baseColumnNames: handled_by_user_id
+            referencedTableName: users
+            referencedColumnNames: user_id
+            constraintName: fk_support_tickets_handled_by
+
+  - changeSet:
+      id: 001-create-outbox-events
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              tableName: outbox_events
+      changes:
+        - createTable:
+            tableName: outbox_events
+            columns:
+              - column: { name: id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: aggregate_type, type: VARCHAR(255) }
+              - column: { name: aggregate_id, type: VARCHAR(255) }
+              - column: { name: event_type, type: VARCHAR(255) }
+              - column: { name: topic, type: VARCHAR(255) }
+              - column: { name: payload, type: LONGTEXT }
+              - column: { name: status, type: VARCHAR(255) }
+              - column: { name: retry_count, type: INT }
+              - column: { name: last_error, type: VARCHAR(255) }
+              - column: { name: created_at, type: DATETIME(6) }
+              - column: { name: claimed_at, type: DATETIME(6) }
+              - column: { name: processed_at, type: DATETIME(6) }
+
+  - changeSet:
+      id: 001-create-inbox-events
+      author: nextgen
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              tableName: inbox_events
+      changes:
+        - createTable:
+            tableName: inbox_events
+            columns:
+              - column: { name: id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: event_id, type: VARCHAR(255), constraints: { nullable: false } }
+              - column: { name: consumer_group, type: VARCHAR(255), constraints: { nullable: false } }
+              - column: { name: event_type, type: VARCHAR(255) }
+              - column: { name: aggregate_id, type: VARCHAR(255) }
+              - column: { name: processed_at, type: DATETIME(6) }

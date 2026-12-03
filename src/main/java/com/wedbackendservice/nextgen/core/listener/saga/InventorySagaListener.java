@@ -38,69 +38,42 @@ public class InventorySagaListener {
       event = objectMapper.readValue(payload, OrderCreatedEvent.class);
     } catch (JsonProcessingException e) {
       log.error("[InventorySaga] Lỗi parse JSON OrderCreated: {}", e.getMessage(), e);
-      return;
+      throw new IllegalStateException("Malformed OrderCreatedEvent payload", e);
     }
     String consumerGroup = "nextgen-inventory-saga";
+    String eventType = event.isSyncCompleted() ? "OrderCreatedSync" : "OrderCreated";
 
-      if (inboxService.isAlreadyProcessed(event.getEventId(), consumerGroup)) {
-        log.info("[InventorySaga] Event {} already processed, skipping", event.getEventId());
-        return;
-      }
+    if (!inboxService.claimEvent(
+        event.getEventId(), consumerGroup, eventType, event.getOrderCode())) {
+      log.info("[InventorySaga] Event {} already processed, skipping", event.getEventId());
+      return;
+    }
 
-      if (event.isSyncCompleted()) {
-        log.info(
-            "[InventorySaga] Sync critical path already handled order #{}, skipping redundant"
-                + " reservation",
-            event.getOrderCode());
-        inboxService.markAsProcessed(
-            event.getEventId(), consumerGroup, "OrderCreatedSync", event.getOrderCode());
-        return;
-      }
-
-      boolean isTransfer =
-          "BANK_TRANSFER".equalsIgnoreCase(event.getPaymentMethod())
-              || "SIMULATED_TRANSFER".equalsIgnoreCase(event.getPaymentMethod());
-      int holdMins =
-          event.getHoldMinutes() != null ? event.getHoldMinutes() : (isTransfer ? 30 : 0);
-
+    if (event.isSyncCompleted()) {
       log.info(
-          "[InventorySaga] Received async fallback OrderCreated for order #{} (hold={}m):"
-              + " reserving stock",
-          event.getOrderCode(),
-          holdMins);
+          "[InventorySaga] Sync critical path already handled order #{}, skipping redundant"
+              + " reservation",
+          event.getOrderCode());
+      return;
+    }
 
-      boolean reserved =
-          inventoryService.reserveStockForOrder(event.getOrderId(), event.getItems(), holdMins);
+    boolean isTransfer =
+        "BANK_TRANSFER".equalsIgnoreCase(event.getPaymentMethod())
+            || "SIMULATED_TRANSFER".equalsIgnoreCase(event.getPaymentMethod());
+    int holdMins =
+        event.getHoldMinutes() != null ? event.getHoldMinutes() : (isTransfer ? 30 : 0);
 
-      if (!reserved) {
-        log.warn("[InventorySaga] Stock reservation failed for order #{}", event.getOrderCode());
-        StockReservedEvent reservedEvent =
-            StockReservedEvent.builder()
-                .correlationId(event.getCorrelationId())
-                .orderId(event.getOrderId())
-                .orderCode(event.getOrderCode())
-                .userId(event.getUserId())
-                .paymentMethod(event.getPaymentMethod())
-                .totalAmount(event.getTotalAmount())
-                .success(false)
-                .buyNow(event.isBuyNow())
-                .message("Không đủ số lượng khả dụng trong kho hoặc đơn hàng không hợp lệ!")
-                .items(event.getItems())
-                .build();
+    log.info(
+        "[InventorySaga] Received async fallback OrderCreated for order #{} (hold={}m):"
+            + " reserving stock",
+        event.getOrderCode(),
+        holdMins);
 
-        outboxService.saveEvent(
-            "INVENTORY",
-            event.getOrderCode(),
-            "StockReservationFailed",
-            KafkaTopics.STOCK_RESERVED,
-            reservedEvent);
+    boolean reserved =
+        inventoryService.reserveStockForOrder(event.getOrderId(), event.getItems(), holdMins);
 
-        inboxService.markAsProcessed(
-            event.getEventId(), consumerGroup, "OrderCreated", event.getOrderCode());
-        return;
-      }
-
-      log.info("[InventorySaga] Successfully reserved stock for order #{}", event.getOrderCode());
+    if (!reserved) {
+      log.warn("[InventorySaga] Stock reservation failed for order #{}", event.getOrderCode());
       StockReservedEvent reservedEvent =
           StockReservedEvent.builder()
               .correlationId(event.getCorrelationId())
@@ -109,21 +82,42 @@ public class InventorySagaListener {
               .userId(event.getUserId())
               .paymentMethod(event.getPaymentMethod())
               .totalAmount(event.getTotalAmount())
-              .success(true)
+              .success(false)
               .buyNow(event.isBuyNow())
-              .message("Giữ chỗ tồn kho thành công")
+              .message("Không đủ số lượng khả dụng trong kho hoặc đơn hàng không hợp lệ!")
               .items(event.getItems())
               .build();
 
       outboxService.saveEvent(
           "INVENTORY",
           event.getOrderCode(),
-          "StockReserved",
+          "StockReservationFailed",
           KafkaTopics.STOCK_RESERVED,
           reservedEvent);
+      return;
+    }
 
-      inboxService.markAsProcessed(
-          event.getEventId(), consumerGroup, "OrderCreated", event.getOrderCode());
+    log.info("[InventorySaga] Successfully reserved stock for order #{}", event.getOrderCode());
+    StockReservedEvent reservedEvent =
+        StockReservedEvent.builder()
+            .correlationId(event.getCorrelationId())
+            .orderId(event.getOrderId())
+            .orderCode(event.getOrderCode())
+            .userId(event.getUserId())
+            .paymentMethod(event.getPaymentMethod())
+            .totalAmount(event.getTotalAmount())
+            .success(true)
+            .buyNow(event.isBuyNow())
+            .message("Giữ chỗ tồn kho thành công")
+            .items(event.getItems())
+            .build();
+
+    outboxService.saveEvent(
+        "INVENTORY",
+        event.getOrderCode(),
+        "StockReserved",
+        KafkaTopics.STOCK_RESERVED,
+        reservedEvent);
   }
 
   /** Bước 15-17: Nhận ReleaseStock -> Hoàn tồn kho -> Bắn StockReleased */
@@ -135,41 +129,40 @@ public class InventorySagaListener {
       event = objectMapper.readValue(payload, ReleaseStockEvent.class);
     } catch (JsonProcessingException e) {
       log.error("[InventorySaga] Lỗi parse JSON ReleaseStock: {}", e.getMessage(), e);
-      return;
+      throw new IllegalStateException("Malformed ReleaseStockEvent payload", e);
     }
     String consumerGroup = "nextgen-inventory-compensate";
 
-      if (inboxService.isAlreadyProcessed(event.getEventId(), consumerGroup)) {
-        log.info(
-            "[InventorySaga] Event {} already processed, skipping release", event.getEventId());
-        return;
-      }
-
+    if (!inboxService.claimEvent(
+        event.getEventId(), consumerGroup, "ReleaseStock", event.getOrderCode())) {
       log.info(
-          "[InventorySaga] Received ReleaseStock for order #{}, reason: {}",
-          event.getOrderCode(),
-          event.getReason());
+          "[InventorySaga] Event {} already processed, skipping release", event.getEventId());
+      return;
+    }
 
-      inventoryService.releaseStockForOrder(event.getOrderId(), event.getReason());
+    log.info(
+        "[InventorySaga] Received ReleaseStock for order #{}, reason: {}",
+        event.getOrderCode(),
+        event.getReason());
 
-      StockReleasedEvent releasedEvent =
-          StockReleasedEvent.builder()
-              .correlationId(event.getCorrelationId())
-              .orderId(event.getOrderId())
-              .orderCode(event.getOrderCode())
-              .success(true)
-              .message("Đã hoàn lại số lượng tồn kho giữ chỗ")
-              .build();
+    inventoryService.releaseStockForOrder(event.getOrderId(), event.getReason());
 
-      outboxService.saveEvent(
-          "INVENTORY",
-          event.getOrderCode(),
-          "StockReleased",
-          KafkaTopics.STOCK_RELEASED,
-          releasedEvent);
+    StockReleasedEvent releasedEvent =
+        StockReleasedEvent.builder()
+            .correlationId(event.getCorrelationId())
+            .orderId(event.getOrderId())
+            .orderCode(event.getOrderCode())
+            .success(true)
+            .message("Đã hoàn lại số lượng tồn kho giữ chỗ")
+            .build();
 
-      inboxService.markAsProcessed(
-          event.getEventId(), consumerGroup, "ReleaseStock", event.getOrderCode());
-      log.info("[InventorySaga] Stock successfully released for order #{}", event.getOrderCode());
+    outboxService.saveEvent(
+        "INVENTORY",
+        event.getOrderCode(),
+        "StockReleased",
+        KafkaTopics.STOCK_RELEASED,
+        releasedEvent);
+
+    log.info("[InventorySaga] Stock successfully released for order #{}", event.getOrderCode());
   }
 }

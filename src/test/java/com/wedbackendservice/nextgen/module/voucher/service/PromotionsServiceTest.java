@@ -65,7 +65,7 @@ class PromotionsServiceTest {
 
   @Test
   void createPromotion_throwsWhenProductAlreadyInOverlappingCampaign() {
-    when(securityHelper.authenticateStaffOrAdmin()).thenReturn(adminUser);
+    when(securityHelper.authenticateAdmin()).thenReturn(adminUser);
     when(productVariantRepository.findAllById(List.of(100L))).thenReturn(List.of(variant));
 
     Promotion existingPromo =
@@ -105,7 +105,7 @@ class PromotionsServiceTest {
 
   @Test
   void createPromotion_succeedsWhenNoOverlappingCampaign() {
-    when(securityHelper.authenticateStaffOrAdmin()).thenReturn(adminUser);
+    when(securityHelper.authenticateAdmin()).thenReturn(adminUser);
     when(productVariantRepository.findAllById(List.of(100L))).thenReturn(List.of(variant));
     when(promotionVariantRepository.findConflictingPromotionVariants(
             any(), any(), isNull(), any(), any(), any()))
@@ -148,7 +148,7 @@ class PromotionsServiceTest {
             .price(BigDecimal.valueOf(26_000_000))
             .build();
 
-    when(securityHelper.authenticateStaffOrAdmin()).thenReturn(adminUser);
+    when(securityHelper.authenticateAdmin()).thenReturn(adminUser);
     when(productVariantRepository.findAllById(List.of(101L))).thenReturn(List.of(discountedVariant));
     when(promotionVariantRepository.findConflictingPromotionVariants(
             any(), any(), isNull(), any(), any(), any()))
@@ -306,7 +306,7 @@ class PromotionsServiceTest {
   @Test
   @SuppressWarnings({"unchecked", "rawtypes"})
   void getAdminPromotions_resolvesDynamicStatusAndBuildsEffectiveStatusSpecification() {
-    when(securityHelper.authenticateStaffOrAdmin()).thenReturn(adminUser);
+    when(securityHelper.authenticateAdmin()).thenReturn(adminUser);
     Promotion expiredButMarkedActive =
         Promotion.builder()
             .promotionId(21L)
@@ -394,7 +394,7 @@ class PromotionsServiceTest {
 
   @Test
   void updatePromotionStatus_restoresPausedToUpcomingAndSyncsStartDateWhenActivatingUpcoming() {
-    when(securityHelper.authenticateStaffOrAdmin()).thenReturn(adminUser);
+    when(securityHelper.authenticateAdmin()).thenReturn(adminUser);
 
     Promotion pausedUpcoming =
         Promotion.builder()

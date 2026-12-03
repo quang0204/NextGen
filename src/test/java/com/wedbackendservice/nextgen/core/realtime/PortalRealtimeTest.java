@@ -75,4 +75,21 @@ class PortalRealtimeTest {
     publisher.onPortalEvent(evt);
     verify(registry).broadcast(evt);
   }
+
+  @Test
+  void subscribe_enforcesPerUserEmitterCapAndGlobalCap() {
+    PortalSseRegistry registry = new PortalSseRegistry();
+    for (int i = 0; i < PortalSseRegistry.MAX_EMITTERS_PER_USER + 3; i++) {
+      registry.subscribe(42L);
+    }
+    assertThat(registry.getActiveConnectionsForUser(42L))
+        .isEqualTo(PortalSseRegistry.MAX_EMITTERS_PER_USER);
+    assertThat(registry.getActiveConnections())
+        .isEqualTo(PortalSseRegistry.MAX_EMITTERS_PER_USER);
+
+    registry.subscribe(99L);
+    assertThat(registry.getActiveConnectionsForUser(99L)).isEqualTo(1);
+    assertThat(registry.getActiveConnections())
+        .isEqualTo(PortalSseRegistry.MAX_EMITTERS_PER_USER + 1);
+  }
 }

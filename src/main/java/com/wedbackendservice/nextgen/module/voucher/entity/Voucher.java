@@ -15,7 +15,11 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Table(name = "vouchers")
+@Table(
+    name = "vouchers",
+    uniqueConstraints = {
+      @UniqueConstraint(name = "uk_vouchers_code", columnNames = "voucher_code")
+    })
 @EntityListeners(AuditingEntityListener.class)
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class Voucher {
@@ -23,6 +27,7 @@ public class Voucher {
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   Long voucherId;
 
+  @Column(unique = true)
   String voucherCode;
   String voucherName;
   String discountType;

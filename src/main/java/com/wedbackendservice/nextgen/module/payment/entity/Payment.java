@@ -16,7 +16,11 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Table(name = "payments")
+@Table(
+    name = "payments",
+    uniqueConstraints = {
+      @UniqueConstraint(name = "uk_payments_transaction_ref", columnNames = "transaction_ref")
+    })
 @EntityListeners(AuditingEntityListener.class)
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class Payment {
@@ -30,6 +34,8 @@ public class Payment {
   String paymentMethod;
   String paymentProvider;
   BigDecimal amount;
+
+  @Column(unique = true)
   String transactionRef;
   String status;
   LocalDateTime paidAt;

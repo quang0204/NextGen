@@ -168,7 +168,7 @@ public class PromotionsService {
   @Transactional(readOnly = true)
   public PageResponse<AdminPromotionItemResponse> getAdminPromotions(
       int page, int size, String status) {
-    securityHelper.authenticateStaffOrAdmin();
+    securityHelper.authenticateAdmin();
 
     int safePage = Math.max(page, 1) - 1;
     int safeSize = (size <= 0 || size > 100) ? 10 : size;
@@ -288,7 +288,7 @@ public class PromotionsService {
   /** API 6.3: [POST] /api/v1/admin/promotions — Tạo mới chiến dịch Flash Sale (STAFF / ADMIN) */
   @Transactional
   public CreatePromotionResponse createPromotion(CreatePromotionRequest request) {
-    User currentUser = securityHelper.authenticateStaffOrAdmin();
+    User currentUser = securityHelper.authenticateAdmin();
 
     LocalDateTime startAt = parseIsoDateTime(request.getStartAt(), "startAt");
     LocalDateTime endAt = parseIsoDateTime(request.getEndAt(), "endAt");
@@ -412,7 +412,7 @@ public class PromotionsService {
   @Transactional
   public UpdatePromotionStatusResponse updatePromotionStatus(
       Long id, UpdatePromotionStatusRequest request) {
-    User currentUser = securityHelper.authenticateStaffOrAdmin();
+    User currentUser = securityHelper.authenticateAdmin();
 
     Promotion promotion =
         promotionRepository
@@ -483,7 +483,7 @@ public class PromotionsService {
 
   @Transactional
   public void deletePromotion(Long id) {
-    User currentUser = securityHelper.authenticateStaffOrAdmin();
+    User currentUser = securityHelper.authenticateAdmin();
     Promotion promotion =
         promotionRepository
             .findById(id)

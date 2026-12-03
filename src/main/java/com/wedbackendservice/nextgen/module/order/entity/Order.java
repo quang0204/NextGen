@@ -46,11 +46,16 @@ public class Order {
   String status;
   String paymentMethod;
   String paymentStatus;
+  @Column(columnDefinition = "TEXT")
   String shippingAddress;
+
   String recipientName;
   String recipientPhone;
 
+  @Column(columnDefinition = "TEXT")
   String note;
+
+  @Column(columnDefinition = "TEXT")
   String cancelReason;
   @Column(length = 100)
   String refundBankName;

@@ -15,7 +15,13 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Table(name = "promotion_variants")
+@Table(
+    name = "promotion_variants",
+    uniqueConstraints = {
+      @UniqueConstraint(
+          name = "uk_promotion_variants_promo_variant",
+          columnNames = {"promotion_promotion_id", "variant_variant_id"})
+    })
 @EntityListeners(AuditingEntityListener.class)
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class PromotionVariant {

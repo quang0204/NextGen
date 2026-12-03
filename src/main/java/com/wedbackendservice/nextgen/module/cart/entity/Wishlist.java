@@ -15,7 +15,13 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Table(name = "wishlists")
+@Table(
+    name = "wishlists",
+    uniqueConstraints = {
+      @UniqueConstraint(
+          name = "uk_wishlists_user_product",
+          columnNames = {"user_user_id", "product_product_id"})
+    })
 @EntityListeners(AuditingEntityListener.class)
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class Wishlist {

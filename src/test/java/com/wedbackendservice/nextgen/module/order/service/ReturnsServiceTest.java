@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.wedbackendservice.nextgen.core.dto.session.UploadSessionData;
 import com.wedbackendservice.nextgen.core.exception.AppException;
 import com.wedbackendservice.nextgen.core.exception.ErrorCode;
 import com.wedbackendservice.nextgen.core.outbox.service.OutboxService;
@@ -16,6 +17,7 @@ import com.wedbackendservice.nextgen.module.inventory.entity.InventoryTransactio
 import com.wedbackendservice.nextgen.module.inventory.repository.InventoryRepository;
 import com.wedbackendservice.nextgen.module.inventory.repository.InventoryTransactionRepository;
 import com.wedbackendservice.nextgen.module.notification.entity.Notification;
+import com.wedbackendservice.nextgen.module.notification.enums.StorageType;
 import com.wedbackendservice.nextgen.module.notification.repository.AuditLogRepository;
 import com.wedbackendservice.nextgen.module.notification.repository.NotificationRepository;
 import com.wedbackendservice.nextgen.module.order.dto.client.request.BankInfoRequest;
@@ -159,7 +161,7 @@ class ReturnsServiceTest {
         CreateReturnRequest.builder()
             .orderId(210L)
             .reason("Màn hình xuất hiện sọc xanh sau 5 ngày sử dụng")
-            .evidenceImages(List.of("https://phoneshop.vn/uploads/soc.jpg"))
+            .evidenceImages(List.of("http://localhost:9000/reviews/returns/users/105/soc.jpg"))
             .build();
 
     CreateReturnResponse response = returnsService.createReturn(request);
@@ -194,7 +196,7 @@ class ReturnsServiceTest {
         CreateReturnRequest.builder()
             .orderId(211L)
             .reason("Máy pin tụt nhanh")
-            .evidenceImages(List.of("https://phoneshop.vn/uploads/pin.jpg"))
+            .evidenceImages(List.of("http://localhost:9000/reviews/returns/users/105/pin.jpg"))
             .build();
 
     assertThatThrownBy(() -> returnsService.createReturn(request))
@@ -226,7 +228,7 @@ class ReturnsServiceTest {
         CreateReturnRequest.builder()
             .orderId(212L)
             .reason("Máy bị lỗi loa trong")
-            .evidenceImages(List.of("https://phoneshop.vn/uploads/loa.jpg"))
+            .evidenceImages(List.of("http://localhost:9000/reviews/returns/users/105/loa.jpg"))
             .bankInfo(null)
             .build();
 
@@ -270,7 +272,7 @@ class ReturnsServiceTest {
         CreateReturnRequest.builder()
             .orderId(212L)
             .reason("Máy bị lỗi loa trong")
-            .evidenceImages(List.of("https://phoneshop.vn/uploads/loa.jpg"))
+            .evidenceImages(List.of("http://localhost:9000/reviews/returns/users/105/loa.jpg"))
             .bankInfo(
                 BankInfoRequest.builder()
                     .bankName("Vietcombank")
@@ -338,7 +340,7 @@ class ReturnsServiceTest {
         CreateReturnRequest.builder()
             .orderId(210L)
             .reason("[Yêu cầu hoàn trả một phần: iPhone 15 Pro Max (x1)] - Lỗi pin")
-            .evidenceImages(List.of("https://phoneshop.vn/uploads/pin.jpg"))
+            .evidenceImages(List.of("http://localhost:9000/reviews/returns/users/105/pin.jpg"))
             .items(
                 List.of(
                     com.wedbackendservice.nextgen.module.order.dto.client.request.ReturnItemRequest
@@ -413,7 +415,7 @@ class ReturnsServiceTest {
             .orderId(210L)
             .reason(
                 "[Yêu cầu hoàn trả một phần: iPhone 15 Pro Max (x1)] - Lỗi pin (đã bổ sung video)")
-            .evidenceImages(List.of("https://phoneshop.vn/uploads/pin2.jpg"))
+            .evidenceImages(List.of("http://localhost:9000/reviews/returns/users/105/pin2.jpg"))
             .items(
                 List.of(
                     com.wedbackendservice.nextgen.module.order.dto.client.request.ReturnItemRequest
@@ -846,7 +848,7 @@ class ReturnsServiceTest {
             CreateReturnRequest.builder()
                 .orderId(300L)
                 .reason("Hoàn trả sản phẩm còn lại SP2 do lỗi")
-                .evidenceImages(List.of("https://minio.local/reviews/returns/users/105/sp2.jpg"))
+                .evidenceImages(List.of("http://localhost:9000/reviews/returns/users/105/sp2.jpg"))
                 .items(
                     List.of(
                         com.wedbackendservice.nextgen.module.order.dto.client.request.ReturnItemRequest
@@ -927,6 +929,25 @@ class ReturnsServiceTest {
             .build();
     when(returnRequestRepository.save(any(ReturnRequest.class))).thenReturn(saved);
 
+    when(tokenRedisService.getUploadSession("up-1"))
+        .thenReturn(
+            UploadSessionData.builder()
+                .uploadId("up-1")
+                .ownerId(105L)
+                .storageType(StorageType.RETURNS.name())
+                .status(UploadSessionData.STATUS_COMPLETED)
+                .canonicalUrl("http://localhost:9000/reviews/returns/users/105/up-1-a.jpg")
+                .build());
+    when(tokenRedisService.getUploadSession("up-2"))
+        .thenReturn(
+            UploadSessionData.builder()
+                .uploadId("up-2")
+                .ownerId(105L)
+                .storageType(StorageType.RETURNS.name())
+                .status(UploadSessionData.STATUS_COMPLETED)
+                .canonicalUrl("http://localhost:9000/reviews/returns/users/105/up-2-b.jpg")
+                .build());
+
     CreateReturnRequest request =
         CreateReturnRequest.builder()
             .orderId(210L)
@@ -938,6 +959,10 @@ class ReturnsServiceTest {
     CreateReturnResponse response = returnsService.createReturn(request);
 
     assertThat(response.getReturnId()).isEqualTo(90L);
+    assertThat(response.getEvidenceImages())
+        .containsExactly(
+            "http://localhost:9000/reviews/returns/users/105/up-1-a.jpg",
+            "http://localhost:9000/reviews/returns/users/105/up-2-b.jpg");
     verify(tokenRedisService).deleteUploadSession("up-1");
     verify(tokenRedisService).deleteUploadSession("up-2");
     verify(tokenRedisService).removePendingUpload("up-1");
@@ -1065,5 +1090,159 @@ class ReturnsServiceTest {
     assertThat(captor.getValue().getRequestedItems()).contains("SKU-REAL");
     assertThat(captor.getValue().getRequestedItems()).contains("20000000");
     assertThat(captor.getValue().getRequestedItems()).doesNotContain("Fake Name");
+  }
+
+  @Test
+  @DisplayName("createReturn từ chối evidenceUploadIds thuộc sở hữu của người dùng khác")
+  void createReturn_rejectsEvidenceUploadOwnedByAnotherUser() {
+    when(securityHelper.getCurrentUser()).thenReturn(testUser);
+    when(orderRepository.findByIdForUpdate(210L)).thenReturn(Optional.of(testOrder));
+    when(returnRequestRepository.existsByOrder_OrderIdAndStatusIn(eq(210L), anyCollection()))
+        .thenReturn(false);
+    when(tokenRedisService.getUploadSession("up-other"))
+        .thenReturn(
+            UploadSessionData.builder()
+                .uploadId("up-other")
+                .ownerId(999L)
+                .storageType(StorageType.RETURNS.name())
+                .status(UploadSessionData.STATUS_COMPLETED)
+                .canonicalUrl("http://localhost:9000/reviews/returns/users/999/other.jpg")
+                .build());
+
+    CreateReturnRequest req =
+        CreateReturnRequest.builder()
+            .orderId(210L)
+            .reason("Sản phẩm bị lỗi hiển thị khi nhận")
+            .evidenceImages(List.of("http://localhost:9000/reviews/returns/users/999/other.jpg"))
+            .evidenceUploadIds(List.of("up-other"))
+            .build();
+
+    assertThatThrownBy(() -> returnsService.createReturn(req))
+        .isInstanceOf(AppException.class)
+        .hasFieldOrPropertyWithValue("errorCode", ErrorCode.FORBIDDEN);
+
+    verify(tokenRedisService, never()).deleteUploadSession(anyString());
+    verify(returnRequestRepository, never()).save(any());
+  }
+
+  @Test
+  @DisplayName("createReturn từ chối evidenceUploadIds sai loại StorageType hoặc chưa COMPLETED")
+  void createReturn_rejectsEvidenceUploadWithWrongStorageTypeOrIncompleteStatus() {
+    when(securityHelper.getCurrentUser()).thenReturn(testUser);
+    when(orderRepository.findByIdForUpdate(210L)).thenReturn(Optional.of(testOrder));
+    when(returnRequestRepository.existsByOrder_OrderIdAndStatusIn(eq(210L), anyCollection()))
+        .thenReturn(false);
+
+    when(tokenRedisService.getUploadSession("up-review"))
+        .thenReturn(
+            UploadSessionData.builder()
+                .uploadId("up-review")
+                .ownerId(105L)
+                .storageType(StorageType.REVIEWS.name())
+                .status(UploadSessionData.STATUS_COMPLETED)
+                .canonicalUrl("http://localhost:9000/reviews/users/105/r.jpg")
+                .build());
+    CreateReturnRequest wrongTypeReq =
+        CreateReturnRequest.builder()
+            .orderId(210L)
+            .reason("Sản phẩm bị lỗi hiển thị khi nhận")
+            .evidenceImages(List.of("http://localhost:9000/reviews/users/105/r.jpg"))
+            .evidenceUploadIds(List.of("up-review"))
+            .build();
+    assertThatThrownBy(() -> returnsService.createReturn(wrongTypeReq))
+        .isInstanceOf(AppException.class)
+        .hasFieldOrPropertyWithValue("errorCode", ErrorCode.STORAGE_SESSION_INVALID);
+
+    when(tokenRedisService.getUploadSession("up-pending"))
+        .thenReturn(
+            UploadSessionData.builder()
+                .uploadId("up-pending")
+                .ownerId(105L)
+                .storageType(StorageType.RETURNS.name())
+                .status(UploadSessionData.STATUS_PENDING)
+                .canonicalUrl("http://localhost:9000/reviews/returns/users/105/p.jpg")
+                .build());
+    CreateReturnRequest pendingReq =
+        CreateReturnRequest.builder()
+            .orderId(210L)
+            .reason("Sản phẩm bị lỗi hiển thị khi nhận")
+            .evidenceImages(List.of("http://localhost:9000/reviews/returns/users/105/p.jpg"))
+            .evidenceUploadIds(List.of("up-pending"))
+            .build();
+    assertThatThrownBy(() -> returnsService.createReturn(pendingReq))
+        .isInstanceOf(AppException.class)
+        .hasFieldOrPropertyWithValue("errorCode", ErrorCode.STORAGE_SESSION_INVALID);
+  }
+
+  @Test
+  @DisplayName("createReturn dùng URL từ server khi có evidenceUploadIds và bỏ qua URL giả mạo")
+  void createReturn_resolvesEvidenceUrlsServerSideFromUploadSessions() {
+    when(securityHelper.getCurrentUser()).thenReturn(testUser);
+    when(orderRepository.findByIdForUpdate(210L)).thenReturn(Optional.of(testOrder));
+    when(returnRequestRepository.existsByOrder_OrderIdAndStatusIn(eq(210L), anyCollection()))
+        .thenReturn(false);
+    when(tokenRedisService.getUploadSession("up-safe"))
+        .thenReturn(
+            UploadSessionData.builder()
+                .uploadId("up-safe")
+                .ownerId(105L)
+                .storageType(StorageType.RETURNS.name())
+                .status(UploadSessionData.STATUS_COMPLETED)
+                .canonicalUrl("http://localhost:9000/reviews/returns/users/105/safe.jpg")
+                .build());
+    when(returnRequestRepository.save(any(ReturnRequest.class)))
+        .thenAnswer(
+            inv -> {
+              ReturnRequest r = inv.getArgument(0);
+              r.setReturnId(92L);
+              r.setCreatedAt(LocalDateTime.now());
+              return r;
+            });
+
+    CreateReturnRequest req =
+        CreateReturnRequest.builder()
+            .orderId(210L)
+            .reason("Sản phẩm bị lỗi hiển thị khi nhận")
+            .evidenceImages(List.of("javascript:alert(1)"))
+            .evidenceUploadIds(List.of("up-safe"))
+            .build();
+
+    CreateReturnResponse res = returnsService.createReturn(req);
+    assertThat(res.getEvidenceImages())
+        .containsExactly("http://localhost:9000/reviews/returns/users/105/safe.jpg");
+
+    ArgumentCaptor<ReturnRequest> captor = ArgumentCaptor.forClass(ReturnRequest.class);
+    verify(returnRequestRepository).save(captor.capture());
+    assertThat(captor.getValue().getEvidenceImages())
+        .contains("http://localhost:9000/reviews/returns/users/105/safe.jpg")
+        .doesNotContain("javascript:");
+  }
+
+  @Test
+  @DisplayName("createReturn từ chối URL nguy hiểm hoặc domain ngoài khi không dùng evidenceUploadIds")
+  void createReturn_rejectsUnsafeOrExternalEvidenceImageUrls() {
+    when(securityHelper.getCurrentUser()).thenReturn(testUser);
+    when(orderRepository.findByIdForUpdate(210L)).thenReturn(Optional.of(testOrder));
+    when(returnRequestRepository.existsByOrder_OrderIdAndStatusIn(eq(210L), anyCollection()))
+        .thenReturn(false);
+
+    for (String badUrl :
+        List.of(
+            "javascript:alert(1)",
+            "data:image/png;base64,iVBORw0KGgo=",
+            "https://evil.example.com/phish.jpg")) {
+      CreateReturnRequest req =
+          CreateReturnRequest.builder()
+              .orderId(210L)
+              .reason("Sản phẩm bị lỗi hiển thị khi nhận")
+              .evidenceImages(List.of(badUrl))
+              .build();
+
+      assertThatThrownBy(() -> returnsService.createReturn(req))
+          .isInstanceOf(AppException.class)
+          .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_REQUEST);
+    }
+
+    verify(returnRequestRepository, never()).save(any());
   }
 }

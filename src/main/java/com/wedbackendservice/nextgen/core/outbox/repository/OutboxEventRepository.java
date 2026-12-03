@@ -15,11 +15,13 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
   List<OutboxEvent> findByStatusOrderByCreatedAtAsc(String status, Pageable pageable);
 
   @Modifying(flushAutomatically = true)
-  @Query("UPDATE OutboxEvent e SET e.status = 'PROCESSING' WHERE e.id = :id AND e.status = 'PENDING'")
-  int claimEventAtomic(@Param("id") Long id);
+  @Query(
+      "UPDATE OutboxEvent e SET e.status = 'PROCESSING', e.claimedAt = :now WHERE e.id = :id AND e.status = 'PENDING'")
+  int claimEventAtomic(@Param("id") Long id, @Param("now") LocalDateTime now);
 
   @Modifying(flushAutomatically = true)
   @Query(
-      "UPDATE OutboxEvent e SET e.status = 'PENDING' WHERE e.status = 'PROCESSING' AND e.createdAt <= :staleBefore")
+      "UPDATE OutboxEvent e SET e.status = 'PENDING', e.claimedAt = NULL "
+          + "WHERE e.status = 'PROCESSING' AND COALESCE(e.claimedAt, e.createdAt) <= :staleBefore")
   int releaseStaleProcessing(@Param("staleBefore") LocalDateTime staleBefore);
 }

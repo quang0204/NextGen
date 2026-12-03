@@ -18,7 +18,9 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Table(name = "product_variants")
+@Table(
+    name = "product_variants",
+    uniqueConstraints = {@UniqueConstraint(name = "uk_product_variants_sku", columnNames = "sku")})
 @EntityListeners(AuditingEntityListener.class)
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class ProductVariant {
@@ -29,6 +31,7 @@ public class ProductVariant {
   @ManyToOne(fetch = FetchType.LAZY)
   Product product;
 
+  @Column(unique = true)
   String sku;
   String variantName;
   BigDecimal price;

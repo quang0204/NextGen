@@ -146,11 +146,18 @@ public class OrderCreationService {
 
       afterOrderCommitted(finalRedisKey, result.savedOrder());
       if (portalEventPublisher != null && result.savedOrder() != null) {
-        portalEventPublisher.publish(
-            "ORDERS",
-            "ORDER_CREATED",
-            result.savedOrder().getOrderCode(),
-            "Đơn hàng mới #" + result.savedOrder().getOrderCode() + " vừa được tạo");
+        try {
+          portalEventPublisher.publish(
+              "ORDERS",
+              "ORDER_CREATED",
+              result.savedOrder().getOrderCode(),
+              "Đơn hàng mới #" + result.savedOrder().getOrderCode() + " vừa được tạo");
+        } catch (Exception pubEx) {
+          log.warn(
+              "[OrderCreationService] Post-commit portalEventPublisher failed for order {}: {}",
+              result.savedOrder().getOrderCode(),
+              pubEx.getMessage());
+        }
       }
       return result.response();
     } catch (Exception ex) {

@@ -122,16 +122,7 @@ public class MinioStorageService {
     } catch (Exception ignored) {
     }
 
-    // 2. Đọc từ đường dẫn tuyệt đối d:/banner/
-    try {
-      java.nio.file.Path p = java.nio.file.Path.of("d:/banner/" + fileName);
-      if (java.nio.file.Files.exists(p)) {
-        return java.nio.file.Files.readAllBytes(p);
-      }
-    } catch (Exception ignored) {
-    }
-
-    // 3. Đọc từ thư mục làm việc banners/
+    // 2. Đọc từ thư mục làm việc banners/
     try {
       java.nio.file.Path p = java.nio.file.Path.of("banners/" + fileName);
       if (java.nio.file.Files.exists(p)) {

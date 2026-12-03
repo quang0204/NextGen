@@ -30,9 +30,14 @@ public class SupportTicket {
   User handledBy;
 
   String subject;
+
+  @Column(columnDefinition = "TEXT")
   String description;
+
   String priority;
   String status;
+
+  @Column(columnDefinition = "TEXT")
   String resolutionNote;
   LocalDateTime resolvedAt;
 

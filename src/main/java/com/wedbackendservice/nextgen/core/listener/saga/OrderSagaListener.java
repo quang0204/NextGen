@@ -46,113 +46,109 @@ public class OrderSagaListener {
       event = objectMapper.readValue(payload, PaymentResultEvent.class);
     } catch (JsonProcessingException e) {
       log.error("[OrderSaga] Lỗi parse JSON PaymentResult: {}", e.getMessage(), e);
-      return;
+      throw new IllegalStateException("Malformed PaymentResultEvent payload", e);
     }
     String consumerGroup = "nextgen-order-saga";
 
-      if (inboxService.isAlreadyProcessed(event.getEventId(), consumerGroup)) {
-        log.info("[OrderSaga] Event {} already processed, skipping", event.getEventId());
+    if (!inboxService.claimEvent(
+        event.getEventId(), consumerGroup, "PaymentResult", event.getOrderCode())) {
+      log.info("[OrderSaga] Event {} already processed, skipping", event.getEventId());
+      return;
+    }
+
+    log.info(
+        "[OrderSaga] Received PaymentResult for order #{}, success: {}",
+        event.getOrderCode(),
+        event.isSuccess());
+
+    Order order = orderRepository.findById(event.getOrderId()).orElse(null);
+    if (order == null) {
+      log.error("[OrderSaga] Order ID {} not found", event.getOrderId());
+      return;
+    }
+
+    LocalDateTime now = LocalDateTime.now();
+
+    if (event.isSuccess()) {
+      String prevStatus = order.getStatus();
+      boolean isTransfer =
+          "BANK_TRANSFER".equalsIgnoreCase(event.getPaymentMethod())
+              || "SIMULATED_TRANSFER".equalsIgnoreCase(event.getPaymentMethod());
+
+      String nextStatus =
+          isTransfer && !"PAID".equalsIgnoreCase(order.getPaymentStatus())
+              ? "PENDING_PAYMENT"
+              : "WAITING_CONFIRMATION";
+
+      if (!"PENDING".equalsIgnoreCase(prevStatus) || nextStatus.equalsIgnoreCase(prevStatus)) {
+        log.info(
+            "[OrderSaga] Order #{} is already in state {} (target {}), skipping transition",
+            order.getOrderCode(),
+            prevStatus,
+            nextStatus);
         return;
       }
+
+      order.setStatus(nextStatus);
+      order.setPaymentStatus(
+          "COD".equalsIgnoreCase(event.getPaymentMethod())
+              ? "UNPAID"
+              : (order.getPaymentStatus() != null ? order.getPaymentStatus() : "UNPAID"));
+      order.setUpdatedAt(now);
+      orderRepository.save(order);
+
+      orderStatusHistoryRepository.save(
+          OrderStatusHistory.builder()
+              .order(order)
+              .previousStatus(prevStatus)
+              .newStatus(nextStatus)
+              .note(
+                  "Saga Kafka: Giữ tồn kho thành công. Đơn hàng chuyển sang "
+                      + nextStatus
+                      + " (Chờ nhân viên Portal duyệt xác nhận).")
+              .build());
+
+      outboxService.saveProcessedEvent(
+          "ORDER",
+          order.getOrderCode(),
+          "OrderProcessingSucceeded",
+          "order-events-audit",
+          java.util.Map.of(
+              "orderId",
+              order.getOrderId(),
+              "orderCode",
+              order.getOrderCode(),
+              "status",
+              nextStatus,
+              "paymentMethod",
+              event.getPaymentMethod() != null ? event.getPaymentMethod() : "COD",
+              "message",
+              "Đơn hàng đã điều phối tồn kho và thanh toán thành công qua Saga"));
 
       log.info(
-          "[OrderSaga] Received PaymentResult for order #{}, success: {}",
-          event.getOrderCode(),
-          event.isSuccess());
+          "[OrderSaga] Order #{} transitioned to {} via Saga (waiting for portal confirmation)",
+          order.getOrderCode(),
+          nextStatus);
+    } else {
+      log.warn(
+          "[OrderSaga] Payment failed for order #{}: emitting ReleaseStock event",
+          order.getOrderCode());
+      ReleaseStockEvent releaseStockEvent =
+          ReleaseStockEvent.builder()
+              .correlationId(event.getCorrelationId())
+              .orderId(order.getOrderId())
+              .orderCode(order.getOrderCode())
+              .reason(event.getMessage())
+              .items(event.getItems())
+              .build();
 
-      Order order = orderRepository.findById(event.getOrderId()).orElse(null);
-      if (order == null) {
-        log.error("[OrderSaga] Order ID {} not found", event.getOrderId());
-        return;
-      }
-
-      LocalDateTime now = LocalDateTime.now();
-
-      if (event.isSuccess()) {
-        String prevStatus = order.getStatus();
-        boolean isTransfer =
-            "BANK_TRANSFER".equalsIgnoreCase(event.getPaymentMethod())
-                || "SIMULATED_TRANSFER".equalsIgnoreCase(event.getPaymentMethod());
-
-        String nextStatus =
-            isTransfer && !"PAID".equalsIgnoreCase(order.getPaymentStatus())
-                ? "PENDING_PAYMENT"
-                : "WAITING_CONFIRMATION";
-
-        if (!"PENDING".equalsIgnoreCase(prevStatus) || nextStatus.equalsIgnoreCase(prevStatus)) {
-          log.info(
-              "[OrderSaga] Order #{} is already in state {} (target {}), skipping transition",
-              order.getOrderCode(),
-              prevStatus,
-              nextStatus);
-          inboxService.markAsProcessed(
-              event.getEventId(), consumerGroup, "PaymentSucceeded", event.getOrderCode());
-          return;
-        }
-
-        order.setStatus(nextStatus);
-        order.setPaymentStatus(
-            "COD".equalsIgnoreCase(event.getPaymentMethod())
-                ? "UNPAID"
-                : (order.getPaymentStatus() != null ? order.getPaymentStatus() : "UNPAID"));
-        order.setUpdatedAt(now);
-        orderRepository.save(order);
-
-        orderStatusHistoryRepository.save(
-            OrderStatusHistory.builder()
-                .order(order)
-                .previousStatus(prevStatus)
-                .newStatus(nextStatus)
-                .note(
-                    "Saga Kafka: Giữ tồn kho thành công. Đơn hàng chuyển sang "
-                        + nextStatus
-                        + " (Chờ nhân viên Portal duyệt xác nhận).")
-                .build());
-
-        outboxService.saveProcessedEvent(
-            "ORDER",
-            order.getOrderCode(),
-            "OrderProcessingSucceeded",
-            "order-events-audit",
-            java.util.Map.of(
-                "orderId",
-                order.getOrderId(),
-                "orderCode",
-                order.getOrderCode(),
-                "status",
-                nextStatus,
-                "paymentMethod",
-                event.getPaymentMethod() != null ? event.getPaymentMethod() : "COD",
-                "message",
-                "Đơn hàng đã điều phối tồn kho và thanh toán thành công qua Saga"));
-
-        log.info(
-            "[OrderSaga] Order #{} transitioned to {} via Saga (waiting for portal confirmation)",
-            order.getOrderCode(),
-            nextStatus);
-      } else {
-        log.warn(
-            "[OrderSaga] Payment failed for order #{}: emitting ReleaseStock event",
-            order.getOrderCode());
-        ReleaseStockEvent releaseStockEvent =
-            ReleaseStockEvent.builder()
-                .correlationId(event.getCorrelationId())
-                .orderId(order.getOrderId())
-                .orderCode(order.getOrderCode())
-                .reason(event.getMessage())
-                .items(event.getItems())
-                .build();
-
-        outboxService.saveEvent(
-            "ORDER",
-            order.getOrderCode(),
-            "ReleaseStock",
-            KafkaTopics.RELEASE_STOCK,
-            releaseStockEvent);
-      }
-
-      inboxService.markAsProcessed(
-          event.getEventId(), consumerGroup, "PaymentResult", event.getOrderCode());
+      outboxService.saveEvent(
+          "ORDER",
+          order.getOrderCode(),
+          "ReleaseStock",
+          KafkaTopics.RELEASE_STOCK,
+          releaseStockEvent);
+    }
   }
 
   /** Bước 18-19: Nhận StockReleased -> Cập nhật Order sang CANCELLED */
@@ -164,56 +160,67 @@ public class OrderSagaListener {
       event = objectMapper.readValue(payload, StockReleasedEvent.class);
     } catch (JsonProcessingException e) {
       log.error("[OrderSaga] Lỗi parse JSON StockReleased: {}", e.getMessage(), e);
-      return;
+      throw new IllegalStateException("Malformed StockReleasedEvent payload", e);
     }
     String consumerGroup = "nextgen-order-cancel";
 
-      if (inboxService.isAlreadyProcessed(event.getEventId(), consumerGroup)) {
-        log.info(
-            "[OrderSaga] Event {} already processed, skipping cancellation", event.getEventId());
-        return;
-      }
-
+    if (!inboxService.claimEvent(
+        event.getEventId(), consumerGroup, "StockReleased", event.getOrderCode())) {
       log.info(
-          "[OrderSaga] Received StockReleased for order #{}, finalizing cancellation",
-          event.getOrderCode());
+          "[OrderSaga] Event {} already processed, skipping cancellation", event.getEventId());
+      return;
+    }
 
-      Order order = orderRepository.findById(event.getOrderId()).orElse(null);
-      if (order == null) {
-        log.error("[OrderSaga] Order ID {} not found", event.getOrderId());
-        return;
-      }
+    log.info(
+        "[OrderSaga] Received StockReleased for order #{}, finalizing cancellation",
+        event.getOrderCode());
 
-      String prevStatus = order.getStatus();
-      if (!"CANCELLED".equalsIgnoreCase(prevStatus)) {
-        order.setStatus("CANCELLED");
-        order.setPaymentStatus(PaymentStatus.CANCELLED.name());
-        order.setCancelReason(
-            event.getMessage() != null
-                ? event.getMessage()
-                : "Thanh toán thất bại, đã hoàn lại tồn kho qua Saga");
-        order.setUpdatedAt(LocalDateTime.now());
-        orderRepository.save(order);
+    Order order = orderRepository.findByIdForUpdate(event.getOrderId()).orElse(null);
+    if (order == null) {
+      log.error("[OrderSaga] Order ID {} not found", event.getOrderId());
+      return;
+    }
 
-        if (order.getVoucher() != null && order.getVoucher().getVoucherId() != null) {
-          voucherPort.releaseVoucher(order.getVoucher().getVoucherId());
-        }
+    String prevStatus = order.getStatus();
+    String payStatus = order.getPaymentStatus();
+    boolean cancellableStatus =
+        "PENDING".equalsIgnoreCase(prevStatus) || "PENDING_PAYMENT".equalsIgnoreCase(prevStatus);
+    boolean alreadyPaid =
+        "PAID".equalsIgnoreCase(payStatus) || PaymentStatus.SUCCESS.name().equalsIgnoreCase(payStatus);
 
-        orderStatusHistoryRepository.save(
-            OrderStatusHistory.builder()
-                .order(order)
-                .previousStatus(prevStatus)
-                .newStatus("CANCELLED")
-                .note(
-                    "Saga Kafka: Tồn kho đã được hoàn lại đầy đủ. Đơn hàng chuyển sang CANCELLED.")
-                .build());
+    if (!cancellableStatus || alreadyPaid) {
+      log.warn(
+          "[OrderSaga] Skipping StockReleased cancellation for order #{} (status={}, paymentStatus={})",
+          order.getOrderCode(),
+          prevStatus,
+          payStatus);
+      return;
+    }
 
-        log.info(
-            "[OrderSaga] Order #{} successfully CANCELLED via Saga compensation",
-            order.getOrderCode());
-      }
+    order.setStatus("CANCELLED");
+    order.setPaymentStatus(PaymentStatus.CANCELLED.name());
+    order.setCancelReason(
+        event.getMessage() != null
+            ? event.getMessage()
+            : "Thanh toán thất bại, đã hoàn lại tồn kho qua Saga");
+    order.setUpdatedAt(LocalDateTime.now());
+    orderRepository.save(order);
 
-      inboxService.markAsProcessed(
-          event.getEventId(), consumerGroup, "StockReleased", event.getOrderCode());
+    if (order.getVoucher() != null && order.getVoucher().getVoucherId() != null) {
+      voucherPort.releaseVoucher(order.getVoucher().getVoucherId());
+    }
+
+    orderStatusHistoryRepository.save(
+        OrderStatusHistory.builder()
+            .order(order)
+            .previousStatus(prevStatus)
+            .newStatus("CANCELLED")
+            .note(
+                "Saga Kafka: Tồn kho đã được hoàn lại đầy đủ. Đơn hàng chuyển sang CANCELLED.")
+            .build());
+
+    log.info(
+        "[OrderSaga] Order #{} successfully CANCELLED via Saga compensation",
+        order.getOrderCode());
   }
 }

@@ -188,7 +188,7 @@ public class VouchersService {
   @Transactional(readOnly = true)
   public PageResponse<AdminVoucherItemResponse> getAdminVouchers(
       int page, int size, String keyword, String status) {
-    securityHelper.authenticateStaffOrAdmin();
+    securityHelper.authenticateAdmin();
 
     int safePage = Math.max(page, 1) - 1;
     int safeSize = (size <= 0 || size > 100) ? 10 : size;
@@ -256,7 +256,7 @@ public class VouchersService {
   /** API 6.8: [POST] /api/v1/admin/vouchers — Khởi tạo mã voucher mới (STAFF / ADMIN) */
   @Transactional
   public CreateVoucherResponse createVoucher(CreateVoucherRequest request) {
-    User currentUser = securityHelper.authenticateStaffOrAdmin();
+    User currentUser = securityHelper.authenticateAdmin();
 
     String code = request.getCode().trim().toUpperCase();
     if (voucherRepository.existsByVoucherCodeIgnoreCase(code)) {
@@ -345,7 +345,7 @@ public class VouchersService {
    */
   @Transactional
   public ToggleVoucherResponse toggleVoucher(Long id) {
-    User currentUser = securityHelper.authenticateStaffOrAdmin();
+    User currentUser = securityHelper.authenticateAdmin();
 
     Voucher voucher =
         voucherRepository

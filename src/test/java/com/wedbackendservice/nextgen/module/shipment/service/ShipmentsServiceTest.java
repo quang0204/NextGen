@@ -344,4 +344,26 @@ class ShipmentsServiceTest {
     assertThat(res.getContent().get(0).getTrackingCode()).isEqualTo("VN123456789");
     assertThat(res.getContent().get(0).getPaymentMethod()).isEqualTo("BANK_TRANSFER");
   }
+
+  @Test
+  void failDelivery_PaidOrder_LocksOrderAndSyncsPaymentRefundPending() {
+    order.setPaymentStatus("PAID");
+    Payment payment = Payment.builder().paymentId(9L).order(order).status("SUCCESS").build();
+    when(securityHelper.authenticateStaffOrAdmin()).thenReturn(staffUser);
+    when(shipmentRepository.findById(10L)).thenReturn(Optional.of(shipment));
+    when(orderRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(order));
+    when(paymentRepository.findFirstByOrder_OrderIdOrderByCreatedAtDesc(100L))
+        .thenReturn(Optional.of(payment));
+
+    ShipmentFailDeliveryRequest req =
+        ShipmentFailDeliveryRequest.builder().failReason("Khách từ chối nhận hàng").build();
+
+    ShipmentFailDeliveryResponse res = shipmentsService.failDelivery(10L, req);
+
+    assertThat(res.getOrderStatus()).isEqualTo("RETURNING");
+    assertThat(order.getPaymentStatus()).isEqualTo("REFUND_PENDING");
+    assertThat(payment.getStatus()).isEqualTo("REFUND_PENDING");
+    verify(orderRepository).findByIdForUpdate(100L);
+    verify(paymentRepository).save(payment);
+  }
 }

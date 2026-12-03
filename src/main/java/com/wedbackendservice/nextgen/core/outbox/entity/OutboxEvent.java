@@ -37,5 +37,9 @@ public class OutboxEvent {
   String lastError;
 
   @CreatedDate LocalDateTime createdAt;
+
+  @Column(name = "claimed_at")
+  LocalDateTime claimedAt;
+
   LocalDateTime processedAt;
 }

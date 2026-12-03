@@ -42,153 +42,147 @@ public class PaymentSagaListener {
       event = objectMapper.readValue(payload, StockReservedEvent.class);
     } catch (JsonProcessingException e) {
       log.error("[PaymentSaga] Lỗi parse JSON StockReserved: {}", e.getMessage(), e);
-      return;
+      throw new IllegalStateException("Malformed StockReservedEvent payload", e);
     }
     String consumerGroup = "nextgen-payment-saga";
+    String eventType = event.isSuccess() ? "StockReserved" : "StockReservationFailed";
 
-      if (inboxService.isAlreadyProcessed(event.getEventId(), consumerGroup)) {
-        log.info("[PaymentSaga] Event {} already processed, skipping", event.getEventId());
+    if (!inboxService.claimEvent(
+        event.getEventId(), consumerGroup, eventType, event.getOrderCode())) {
+      log.info("[PaymentSaga] Event {} already processed, skipping", event.getEventId());
+      return;
+    }
+
+    log.info(
+        "[PaymentSaga] Received StockReserved for order #{}, stock success: {}",
+        event.getOrderCode(),
+        event.isSuccess());
+
+    if (!event.isSuccess()) {
+      log.warn(
+          "[PaymentSaga] Stock reservation failed, skipping payment for order #{}",
+          event.getOrderCode());
+      PaymentResultEvent failedEvent =
+          PaymentResultEvent.builder()
+              .correlationId(event.getCorrelationId())
+              .orderId(event.getOrderId())
+              .orderCode(event.getOrderCode())
+              .success(false)
+              .paymentMethod(event.getPaymentMethod())
+              .amount(event.getTotalAmount())
+              .message("Không thể thanh toán do giữ tồn kho thất bại: " + event.getMessage())
+              .items(event.getItems())
+              .build();
+
+      outboxService.saveEvent(
+          "PAYMENT",
+          event.getOrderCode(),
+          "PaymentFailed",
+          KafkaTopics.PAYMENT_EVENTS,
+          failedEvent);
+      return;
+    }
+
+    String payMethod =
+        event.getPaymentMethod() != null ? event.getPaymentMethod().toUpperCase() : "COD";
+    boolean isBankTransfer =
+        "BANK_TRANSFER".equals(payMethod) || "SIMULATED_TRANSFER".equals(payMethod);
+    String txnRef =
+        "TXN-"
+            + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"))
+            + "-"
+            + ThreadLocalRandom.current().nextInt(1000, 9999);
+
+    Optional<Order> orderOpt = orderRepository.findById(event.getOrderId());
+    if (orderOpt.isPresent()) {
+      Order order = orderOpt.get();
+      if ("CANCELLED".equalsIgnoreCase(order.getStatus())) {
+        log.info(
+            "[PaymentSaga] Order #{} already CANCELLED, skipping payment creation",
+            order.getOrderCode());
         return;
       }
+      boolean paymentAlreadyExists = paymentRepository.existsByOrder_OrderId(order.getOrderId());
 
-      log.info(
-          "[PaymentSaga] Received StockReserved for order #{}, stock success: {}",
-          event.getOrderCode(),
-          event.isSuccess());
+      if (isBankTransfer) {
+        // BANK_TRANSFER: Tạo Payment PENDING idempotent để hiển thị QR, khách giả lập thanh toán
+        if (!paymentAlreadyExists) {
+          Payment payment =
+              Payment.builder()
+                  .order(order)
+                  .paymentMethod("BANK_TRANSFER")
+                  .paymentProvider("SIMULATED_QR")
+                  .amount(event.getTotalAmount())
+                  .transactionRef(txnRef)
+                  .status(PaymentStatus.PENDING.name())
+                  .paidAt(null)
+                  .build();
+          paymentRepository.save(payment);
+        }
 
-      if (!event.isSuccess()) {
-        log.warn(
-            "[PaymentSaga] Stock reservation failed, skipping payment for order #{}",
-            event.getOrderCode());
-        PaymentResultEvent failedEvent =
+        PaymentResultEvent resultEvent =
             PaymentResultEvent.builder()
                 .correlationId(event.getCorrelationId())
                 .orderId(event.getOrderId())
                 .orderCode(event.getOrderCode())
-                .success(false)
-                .paymentMethod(event.getPaymentMethod())
+                .success(true)
+                .paymentMethod("BANK_TRANSFER")
                 .amount(event.getTotalAmount())
-                .message("Không thể thanh toán do giữ tồn kho thất bại: " + event.getMessage())
+                .transactionRef(txnRef)
+                .message("Khởi tạo giao dịch chuyển khoản QR thành công, chờ khách thanh toán")
                 .items(event.getItems())
                 .build();
 
         outboxService.saveEvent(
             "PAYMENT",
             event.getOrderCode(),
-            "PaymentFailed",
+            "PaymentSucceeded",
             KafkaTopics.PAYMENT_EVENTS,
-            failedEvent);
+            resultEvent);
 
-        inboxService.markAsProcessed(
-            event.getEventId(), consumerGroup, "StockReservationFailed", event.getOrderCode());
-        return;
-      }
-
-      String payMethod =
-          event.getPaymentMethod() != null ? event.getPaymentMethod().toUpperCase() : "COD";
-      boolean isBankTransfer =
-          "BANK_TRANSFER".equals(payMethod) || "SIMULATED_TRANSFER".equals(payMethod);
-      String txnRef =
-          "TXN-"
-              + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"))
-              + "-"
-              + ThreadLocalRandom.current().nextInt(1000, 9999);
-
-      Optional<Order> orderOpt = orderRepository.findById(event.getOrderId());
-      if (orderOpt.isPresent()) {
-        Order order = orderOpt.get();
-        if ("CANCELLED".equalsIgnoreCase(order.getStatus())) {
-          log.info(
-              "[PaymentSaga] Order #{} already CANCELLED, skipping payment creation",
-              order.getOrderCode());
-          inboxService.markAsProcessed(
-              event.getEventId(), consumerGroup, "StockReservedCancelled", event.getOrderCode());
-          return;
-        }
-        boolean paymentAlreadyExists = paymentRepository.existsByOrder_OrderId(order.getOrderId());
-
-        if (isBankTransfer) {
-          // BANK_TRANSFER: Tạo Payment PENDING idempotent để hiển thị QR, khách giả lập thanh toán
-          if (!paymentAlreadyExists) {
-            Payment payment =
-                Payment.builder()
-                    .order(order)
-                    .paymentMethod("BANK_TRANSFER")
-                    .paymentProvider("SIMULATED_QR")
-                    .amount(event.getTotalAmount())
-                    .transactionRef(txnRef)
-                    .status(PaymentStatus.PENDING.name())
-                    .paidAt(null)
-                    .build();
-            paymentRepository.save(payment);
-          }
-
-          PaymentResultEvent resultEvent =
-              PaymentResultEvent.builder()
-                  .correlationId(event.getCorrelationId())
-                  .orderId(event.getOrderId())
-                  .orderCode(event.getOrderCode())
-                  .success(true)
-                  .paymentMethod("BANK_TRANSFER")
-                  .amount(event.getTotalAmount())
-                  .transactionRef(txnRef)
-                  .message("Khởi tạo giao dịch chuyển khoản QR thành công, chờ khách thanh toán")
-                  .items(event.getItems())
-                  .build();
-
-          outboxService.saveEvent(
-              "PAYMENT",
-              event.getOrderCode(),
-              "PaymentSucceeded",
-              KafkaTopics.PAYMENT_EVENTS,
-              resultEvent);
-
-          log.info(
-              "[PaymentSaga] Ensured PENDING payment and emitted PAYMENT_EVENTS for order #{}",
-              order.getOrderCode());
-        } else {
-          // COD: Tạo Payment UNPAID idempotent theo dõi công nợ, không tạo QR
-          String codRef = "COD-" + order.getOrderCode();
-          if (!paymentAlreadyExists) {
-            Payment payment =
-                Payment.builder()
-                    .order(order)
-                    .paymentMethod("COD")
-                    .paymentProvider("COD_SHIPPER")
-                    .amount(event.getTotalAmount())
-                    .transactionRef(codRef)
-                    .status(PaymentStatus.UNPAID.name())
-                    .paidAt(null)
-                    .build();
-            paymentRepository.save(payment);
-          }
-
-          // Phát sự kiện COD đã sẵn sàng chờ duyệt
-          PaymentResultEvent resultEvent =
-              PaymentResultEvent.builder()
-                  .correlationId(event.getCorrelationId())
-                  .orderId(event.getOrderId())
-                  .orderCode(event.getOrderCode())
-                  .success(true)
+        log.info(
+            "[PaymentSaga] Ensured PENDING payment and emitted PAYMENT_EVENTS for order #{}",
+            order.getOrderCode());
+      } else {
+        // COD: Tạo Payment UNPAID idempotent theo dõi công nợ, không tạo QR
+        String codRef = "COD-" + order.getOrderCode();
+        if (!paymentAlreadyExists) {
+          Payment payment =
+              Payment.builder()
+                  .order(order)
                   .paymentMethod("COD")
+                  .paymentProvider("COD_SHIPPER")
                   .amount(event.getTotalAmount())
                   .transactionRef(codRef)
-                  .message("Khởi tạo đơn hàng COD thành công, chờ nhân viên xác nhận")
-                  .items(event.getItems())
+                  .status(PaymentStatus.UNPAID.name())
+                  .paidAt(null)
                   .build();
-
-          outboxService.saveEvent(
-              "PAYMENT",
-              event.getOrderCode(),
-              "PaymentSucceeded",
-              KafkaTopics.PAYMENT_EVENTS,
-              resultEvent);
-
-          log.info("[PaymentSaga] Ensured UNPAID COD payment for order #{}", order.getOrderCode());
+          paymentRepository.save(payment);
         }
-      }
 
-      inboxService.markAsProcessed(
-          event.getEventId(), consumerGroup, "StockReserved", event.getOrderCode());
+        // Phát sự kiện COD đã sẵn sàng chờ duyệt
+        PaymentResultEvent resultEvent =
+            PaymentResultEvent.builder()
+                .correlationId(event.getCorrelationId())
+                .orderId(event.getOrderId())
+                .orderCode(event.getOrderCode())
+                .success(true)
+                .paymentMethod("COD")
+                .amount(event.getTotalAmount())
+                .transactionRef(codRef)
+                .message("Khởi tạo đơn hàng COD thành công, chờ nhân viên xác nhận")
+                .items(event.getItems())
+                .build();
+
+        outboxService.saveEvent(
+            "PAYMENT",
+            event.getOrderCode(),
+            "PaymentSucceeded",
+            KafkaTopics.PAYMENT_EVENTS,
+            resultEvent);
+
+        log.info("[PaymentSaga] Ensured UNPAID COD payment for order #{}", order.getOrderCode());
+      }
+    }
   }
 }

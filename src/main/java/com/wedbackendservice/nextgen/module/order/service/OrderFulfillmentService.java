@@ -70,7 +70,7 @@ public class OrderFulfillmentService {
 
   @Transactional
   public ConfirmOrderResponse confirmOrder(Long id, ConfirmOrderRequest request) {
-    User operator = securityHelper.getCurrentUser();
+    User operator = securityHelper.authenticateStaffOrAdmin();
 
     Order order =
         orderRepository

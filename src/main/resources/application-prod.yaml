@@ -1,9 +1,23 @@
 # Production profile: activate with --spring.profiles.active=prod
 spring:
+  datasource:
+    password: ${DB_PASSWORD}
+  data:
+    redis:
+      password: ${REDIS_PASSWORD}
   jpa:
     hibernate:
       ddl-auto: validate
     show-sql: false
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+    enabled: ${LIQUIBASE_ENABLED:true}
+  mail:
+    username: ${MAIL_USERNAME}
+    password: ${MAIL_PASSWORD}
+
+jwt:
+  signed-key: ${JWT_SECRET_KEY}
 
 app:
   payment:
@@ -14,3 +28,12 @@ app:
     allow-localhost-patterns: false
   swagger:
     public-enabled: false
+  sms:
+    esms:
+      api-key: ${SMS_API_KEY}
+      secret-key: ${SMS_SECRET_KEY}
+
+minio:
+  access-key: ${MINIO_ACCESS_KEY}
+  secret-key: ${MINIO_SECRET_KEY}
+  public-read: false

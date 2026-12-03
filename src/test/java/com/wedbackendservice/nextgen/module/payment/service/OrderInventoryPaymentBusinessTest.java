@@ -885,6 +885,7 @@ public class OrderInventoryPaymentBusinessTest {
             .build();
 
     when(paymentRepository.findById(701L)).thenReturn(Optional.of(payment));
+    when(orderRepository.findByIdForUpdate(6001L)).thenReturn(Optional.of(order));
 
     SimulateCallbackResponse res = paymentService.simulateSuccess(701L);
     assertThat(res.getStatus()).isEqualTo("SUCCESS");
@@ -916,6 +917,7 @@ public class OrderInventoryPaymentBusinessTest {
             .build();
 
     when(paymentRepository.findById(702L)).thenReturn(Optional.of(payment));
+    when(orderRepository.findByIdForUpdate(6002L)).thenReturn(Optional.of(order));
 
     StockReservation res =
         StockReservation.builder()
@@ -949,6 +951,7 @@ public class OrderInventoryPaymentBusinessTest {
             .build();
 
     when(paymentRepository.findById(703L)).thenReturn(Optional.of(payment));
+    when(orderRepository.findByIdForUpdate(6003L)).thenReturn(Optional.of(order));
 
     assertThatThrownBy(() -> paymentService.simulateSuccess(703L))
         .isInstanceOf(AppException.class)
@@ -1028,6 +1031,7 @@ public class OrderInventoryPaymentBusinessTest {
             .build();
 
     when(shipmentRepository.findById(2201L)).thenReturn(Optional.of(shipment));
+    when(orderRepository.findByIdForUpdate(1101L)).thenReturn(Optional.of(order));
 
     ShipmentStatusUpdateRequest req =
         ShipmentStatusUpdateRequest.builder().status("DELIVERED").codCollected(false).build();
@@ -1064,6 +1068,7 @@ public class OrderInventoryPaymentBusinessTest {
         Payment.builder().paymentId(3301L).order(order).status(PaymentStatus.UNPAID.name()).build();
 
     when(shipmentRepository.findById(2202L)).thenReturn(Optional.of(shipment));
+    when(orderRepository.findByIdForUpdate(1102L)).thenReturn(Optional.of(order));
     when(paymentRepository.findFirstByOrder_OrderIdOrderByCreatedAtDesc(1102L))
         .thenReturn(Optional.of(payment));
 
@@ -1490,7 +1495,13 @@ public class OrderInventoryPaymentBusinessTest {
 
     assertThat(detail.getPaymentStatus()).isEqualTo("REFUNDED");
     assertThat(detail.getRefundTransactionRef()).isEqualTo("FT2612019999");
-    assertThat(payment.getStatus()).isEqualTo("REFUNDED");
+    assertThat(payment.getStatus()).isEqualTo("SUCCESS");
+    verify(paymentRepository)
+        .save(
+            argThat(
+                p ->
+                    "REFUNDED".equals(p.getStatus())
+                        && "FT2612019999".equals(p.getTransactionRef())));
     assertThat(cancelledQrOrder.getRefundedAt()).isNotNull();
   }
 

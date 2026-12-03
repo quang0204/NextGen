@@ -108,6 +108,7 @@ public class VoucherPersistenceAdapter implements VoucherPort {
           && appliedVoucher.getMaxDiscount().compareTo(BigDecimal.ZERO) > 0) {
         voucherDiscount = voucherDiscount.min(appliedVoucher.getMaxDiscount());
       }
+      voucherDiscount = voucherDiscount.min(subtotal);
     } else {
       BigDecimal fixedVal =
           appliedVoucher.getDiscountValue() != null

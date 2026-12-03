@@ -60,6 +60,8 @@ class AdminReportsServiceTest {
     assertThat(res.get(0).getOnHandQty()).isEqualTo(15);
     assertThat(res.get(0).getAvailableQty()).isEqualTo(12);
 
+    verify(securityHelper).authenticateAdmin();
+    verify(securityHelper, never()).authenticateStaffOrAdmin();
     verify(inventoryRepository, never()).findAll();
     verify(orderRepository, never()).findValidOrdersForReports();
   }
@@ -90,6 +92,8 @@ class AdminReportsServiceTest {
         .isEqualByComparingTo(BigDecimal.valueOf(50_000_000L));
     assertThat(analytics.getByCategory()).hasSize(1);
     assertThat(analytics.getByBrand()).hasSize(1);
+    verify(securityHelper).authenticateAdmin();
+    verify(securityHelper, never()).authenticateStaffOrAdmin();
     verify(orderRepository, never()).findCompletedOrdersForReports();
     verify(orderRepository).getCompletedOrderTotals();
   }

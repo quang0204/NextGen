@@ -37,3 +37,7 @@ build/
 *.log
 jmeter/*.jtl
 jmeter/*.log
+
+### Environment ###
+.env
+.env.local

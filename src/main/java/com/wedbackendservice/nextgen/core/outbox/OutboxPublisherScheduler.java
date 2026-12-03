@@ -42,7 +42,8 @@ public class OutboxPublisherScheduler {
     }
 
     for (OutboxEvent event : pendingEvents) {
-      int claimed = runInTx(() -> outboxEventRepository.claimEventAtomic(event.getId()));
+      int claimed =
+          runInTx(() -> outboxEventRepository.claimEventAtomic(event.getId(), LocalDateTime.now()));
       if (claimed == 0) {
         continue;
       }

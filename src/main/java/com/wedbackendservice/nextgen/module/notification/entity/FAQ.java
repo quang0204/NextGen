@@ -22,7 +22,10 @@ public class FAQ {
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   Long faqId;
 
+  @Column(columnDefinition = "TEXT")
   String question;
+
+  @Column(columnDefinition = "TEXT")
   String answer;
   String category;
   Integer displayOrder;

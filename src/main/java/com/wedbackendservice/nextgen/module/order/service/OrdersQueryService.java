@@ -408,17 +408,37 @@ public class OrdersQueryService {
             .filter(r -> r != null && r[0] != null && r[1] != null)
             .collect(
                 Collectors.toMap(
-                    r -> (String) r[0], r -> ((Number) r[1]).longValue(), (a, b) -> a));
+                    r -> r[0].toString().trim().toUpperCase(),
+                    r -> ((Number) r[1]).longValue(),
+                    Long::sum));
+
+    long totalOrders = statusCounts.values().stream().mapToLong(Long::longValue).sum();
+    BigDecimal completedRevenue = BigDecimal.ZERO;
+    List<Object[]> completedTotals = orderRepository.getCompletedOrderTotals();
+    if (completedTotals != null && !completedTotals.isEmpty() && completedTotals.get(0) != null) {
+      Object revObj = completedTotals.get(0).length > 1 ? completedTotals.get(0)[1] : null;
+      if (revObj instanceof BigDecimal bd) {
+        completedRevenue = bd;
+      } else if (revObj instanceof Number num) {
+        completedRevenue = BigDecimal.valueOf(num.doubleValue());
+      }
+    }
 
     PipelineSummaryResponse pipeline =
         PipelineSummaryResponse.builder()
+            .pending(statusCounts.getOrDefault("PENDING", 0L))
             .pendingPayment(statusCounts.getOrDefault("PENDING_PAYMENT", 0L))
             .waitingConfirmation(statusCounts.getOrDefault("WAITING_CONFIRMATION", 0L))
             .confirmed(statusCounts.getOrDefault("CONFIRMED", 0L))
             .preparing(statusCounts.getOrDefault("PREPARING", 0L))
+            .pickedUp(statusCounts.getOrDefault("PICKED_UP", 0L))
             .shipping(statusCounts.getOrDefault("SHIPPING", 0L))
+            .delivered(statusCounts.getOrDefault("DELIVERED", 0L))
+            .returning(statusCounts.getOrDefault("RETURNING", 0L))
             .completed(statusCounts.getOrDefault("COMPLETED", 0L))
             .cancelled(statusCounts.getOrDefault("CANCELLED", 0L))
+            .totalOrders(totalOrders)
+            .completedRevenue(completedRevenue)
             .build();
 
     return AdminOrderListResponse.builder()

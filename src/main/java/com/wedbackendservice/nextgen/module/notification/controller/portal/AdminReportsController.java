@@ -29,7 +29,7 @@ public class AdminReportsController {
    * @param limit Số lượng (mặc định 10)
    * @param timeRange "ALL", "MONTH", "7DAYS"
    */
-  @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
+  @PreAuthorize("hasRole('ADMIN')")
   @GetMapping("/top-selling")
   public ApiResponse<List<TopSellingItemResponse>> getTopSelling(
       @RequestParam(defaultValue = "REVENUE") String metric,
@@ -52,7 +52,7 @@ public class AdminReportsController {
    * @param severity Mức độ cảnh báo ("ALL", "CRITICAL", "WARNING")
    * @param sortBy Sắp xếp ("CAPITAL", "STOCK", "AGE")
    */
-  @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
+  @PreAuthorize("hasRole('ADMIN')")
   @GetMapping("/slow-moving")
   public ApiResponse<SlowMovingReportResponse> getSlowMoving(
       @RequestParam(defaultValue = "30") Integer minDays,
@@ -73,7 +73,7 @@ public class AdminReportsController {
    *
    * @param period "DAY", "WEEK", "MONTH" (mặc định "DAY")
    */
-  @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
+  @PreAuthorize("hasRole('ADMIN')")
   @GetMapping("/revenue-analytics")
   public ApiResponse<RevenueAnalyticsResponse> getRevenueAnalytics(
       @RequestParam(defaultValue = "DAY") String period) {

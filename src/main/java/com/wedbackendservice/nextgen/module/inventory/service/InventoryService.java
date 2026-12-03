@@ -144,8 +144,16 @@ public class InventoryService {
       return false;
     }
 
+    List<StockReservation> sortedReservations =
+        reservations.stream()
+            .sorted(
+                Comparator.comparing(
+                    res -> res.getVariant() != null ? res.getVariant().getVariantId() : null,
+                    Comparator.nullsLast(Comparator.naturalOrder())))
+            .toList();
+
     LocalDateTime now = LocalDateTime.now();
-    for (StockReservation res : reservations) {
+    for (StockReservation res : sortedReservations) {
       inventoryRepository.releaseStockAtomic(
           res.getVariant().getVariantId(), res.getQuantity(), now);
       res.setStatus(ReservationStatus.RELEASED);

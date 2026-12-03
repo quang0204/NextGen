@@ -94,6 +94,10 @@ public class OrderReturnService {
     orderStateService.transition(order, OrderStatus.CANCELLED, operator, finalReason);
     Order saved = orderRepository.save(order);
 
+    if (order.getVoucher() != null && order.getVoucher().getVoucherId() != null) {
+      voucherPort.releaseVoucher(order.getVoucher().getVoucherId());
+    }
+
     paymentPort.updatePaymentStatus(
         order.getOrderId(),
         needRefund ? PaymentStatus.REFUND_PENDING.name() : PaymentStatus.CANCELLED.name());

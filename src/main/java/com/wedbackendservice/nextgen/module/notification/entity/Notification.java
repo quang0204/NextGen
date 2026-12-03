@@ -30,6 +30,8 @@ public class Notification {
   Order order;
 
   String title;
+
+  @Column(columnDefinition = "TEXT")
   String content;
 
   @Builder.Default Boolean isRead = false;
