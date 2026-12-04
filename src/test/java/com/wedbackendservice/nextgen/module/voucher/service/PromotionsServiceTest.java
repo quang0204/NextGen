@@ -22,6 +22,7 @@ import com.wedbackendservice.nextgen.module.voucher.dto.portal.request.UpdatePro
 import com.wedbackendservice.nextgen.module.voucher.dto.portal.response.CreatePromotionResponse;
 import com.wedbackendservice.nextgen.module.voucher.entity.Promotion;
 import com.wedbackendservice.nextgen.module.voucher.entity.PromotionVariant;
+import com.wedbackendservice.nextgen.module.voucher.mapper.PromotionMapper;
 import com.wedbackendservice.nextgen.module.voucher.repository.PromotionRepository;
 import com.wedbackendservice.nextgen.module.voucher.repository.PromotionVariantRepository;
 import java.math.BigDecimal;
@@ -32,7 +33,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mapstruct.factory.Mappers;
 
 @ExtendWith(MockitoExtension.class)
 class PromotionsServiceTest {
@@ -43,6 +46,8 @@ class PromotionsServiceTest {
   @Mock private InventoryRepository inventoryRepository;
   @Mock private AuditLogRepository auditLogRepository;
   @Mock private SecurityHelper securityHelper;
+
+  @Spy private PromotionMapper promotionMapper = Mappers.getMapper(PromotionMapper.class);
 
   @InjectMocks private PromotionsService promotionsService;
 

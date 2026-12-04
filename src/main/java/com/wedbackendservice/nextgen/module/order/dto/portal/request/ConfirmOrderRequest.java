@@ -11,7 +11,7 @@ import lombok.experimental.FieldDefaults;
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class ConfirmOrderRequest {
-  @NotBlank(message = "Đơn vị vận chuyển (carrier) không được để trống")
+  @NotBlank(message = "Đơn vị vận chuyển không được để trống")
   String carrier;
 
   String note;

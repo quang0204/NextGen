@@ -17,6 +17,7 @@ import com.wedbackendservice.nextgen.module.inventory.entity.Inventory;
 import com.wedbackendservice.nextgen.module.inventory.entity.InventoryTransaction;
 import com.wedbackendservice.nextgen.module.inventory.enums.InventoryTransactionType;
 import com.wedbackendservice.nextgen.module.inventory.enums.StockStatus;
+import com.wedbackendservice.nextgen.module.inventory.mapper.InventoryMapper;
 import com.wedbackendservice.nextgen.module.inventory.repository.InventoryRepository;
 import com.wedbackendservice.nextgen.module.inventory.repository.InventoryTransactionRepository;
 import com.wedbackendservice.nextgen.module.notification.repository.AuditLogRepository;
@@ -27,7 +28,6 @@ import com.wedbackendservice.nextgen.module.user.entity.User;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
-import java.math.BigDecimal;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
@@ -54,16 +54,7 @@ public class InventoriesService {
   private final InventoryTransactionRepository inventoryTransactionRepository;
   private final ProductVariantRepository productVariantRepository;
   private final AuditLogRepository auditLogRepository;
-
-  private String determineStatus(int availableQty, int minThreshold) {
-    if (availableQty <= 0) {
-      return StockStatus.OUT_OF_STOCK.name();
-    }
-    if (availableQty <= minThreshold) {
-      return StockStatus.LOW_STOCK.name();
-    }
-    return StockStatus.IN_STOCK.name();
-  }
+  private final InventoryMapper inventoryMapper;
 
   /**
    * API 5.1: [GET] /api/v1/admin/inventories — Bảng theo dõi tồn kho biến thể SKU (STAFF / ADMIN)
@@ -71,6 +62,7 @@ public class InventoriesService {
   @Transactional(readOnly = true)
   public AdminInventoryListResponse getAdminInventories(
       int page, int size, String keyword, String status, Boolean lowStockOnly) {
+    securityHelper.authenticateStaffOrAdmin();
 
     int safePage = Math.max(page, 1) - 1;
     int safeSize = (size <= 0 || size > 100) ? 10 : size;
@@ -125,35 +117,7 @@ public class InventoriesService {
     Page<Inventory> pageResult = inventoryRepository.findAll(spec, pageable);
 
     List<InventoryItemResponse> items =
-        pageResult.getContent().stream()
-            .map(
-                inv -> {
-                  ProductVariant v = inv.getVariant();
-                  Product p = v != null ? v.getProduct() : null;
-
-                  int onHand = inv.getOnHandQty();
-                  int reserved = inv.getReservedQty();
-                  int available = inv.getAvailableQty();
-                  int threshold = inv.getMinThreshold();
-                  String itemStatus = determineStatus(available, threshold);
-
-                  return InventoryItemResponse.builder()
-                      .inventoryId(inv.getInventoryId())
-                      .variantId(v != null ? v.getVariantId() : null)
-                      .productId(p != null ? p.getProductId() : null)
-                      .productName(p != null ? p.getProductName() : null)
-                      .sku(v != null ? v.getSku() : null)
-                      .color(v != null ? v.getColor() : null)
-                      .romGb(v != null ? v.getRomGb() : null)
-                      .onHandQty(onHand)
-                      .reservedQty(reserved)
-                      .availableQty(available)
-                      .minThreshold(threshold)
-                      .status(itemStatus)
-                      .updatedAt(DateTimeUtil.formatIsoInstant(inv.getUpdatedAt()))
-                      .build();
-                })
-            .toList();
+        pageResult.getContent().stream().map(inventoryMapper::toInventoryItem).toList();
 
     // Summary tính toán trên toàn bộ kho
     List<Object[]> statsList = inventoryRepository.getInventorySummaryStats();
@@ -195,6 +159,7 @@ public class InventoriesService {
    */
   @Transactional(readOnly = true)
   public AdminInventoryDetailResponse getInventoryDetail(Long varId) {
+    securityHelper.authenticateStaffOrAdmin();
 
     ProductVariant variant =
         productVariantRepository
@@ -217,79 +182,12 @@ public class InventoriesService {
                         .minThreshold(5)
                         .build());
 
-    Product product = variant.getProduct();
-    int onHand = inventory.getOnHandQty();
-    int reserved = inventory.getReservedQty();
-    int available = inventory.getAvailableQty();
-    int threshold = inventory.getMinThreshold();
-    String itemStatus = determineStatus(available, threshold);
-
-    List<InventoryTransaction> transactions =
-        inventoryTransactionRepository.findTop5ByVariant_VariantIdOrderByTxnIdDesc(varId);
     List<InventoryTransactionItemResponse> recentTxns =
-        transactions.stream()
-            .map(
-                txn -> {
-                  String form = txn.getFormCode();
-                  if (!StringUtils.hasText(form)) {
-                    form = "MB03";
-                  }
-                  String performedBy = "Hệ thống";
-                  if (txn.getPerformedBy() != null) {
-                    performedBy =
-                        txn.getPerformedBy().getFullName() != null
-                            ? txn.getPerformedBy().getFullName()
-                                + " ("
-                                + (txn.getPerformedBy().getRole() != null
-                                    ? txn.getPerformedBy().getRole().name()
-                                    : "Nhân viên")
-                                + ")"
-                            : "Nhân viên";
-                  }
-
-                  return InventoryTransactionItemResponse.builder()
-                      .txnId(txn.getTxnId())
-                      .formCode(form)
-                      .sku(variant.getSku())
-                      .productName(product != null ? product.getProductName() : null)
-                      .txnType(
-                          txn.getTransactionType() != null ? txn.getTransactionType() : "EXPORT")
-                      .quantityChange(txn.getQuantity())
-                      .qtyBefore(txn.getQtyBefore())
-                      .qtyAfter(txn.getQtyAfter())
-                      .orderId(txn.getOrder() != null ? txn.getOrder().getOrderId() : null)
-                      .reason(txn.getReason())
-                      .performedBy(performedBy)
-                      .performedAt(DateTimeUtil.formatIsoInstant(txn.getCreatedAt()))
-                      .build();
-                })
+        inventoryTransactionRepository.findTop5ByVariant_VariantIdOrderByTxnIdDesc(varId).stream()
+            .map(inventoryMapper::toTransactionItem)
             .toList();
 
-    BigDecimal listPrice =
-        (variant.getCompareAtPrice() != null
-                && variant.getCompareAtPrice().compareTo(BigDecimal.ZERO) > 0)
-            ? variant.getCompareAtPrice()
-            : variant.getPrice();
-
-    return AdminInventoryDetailResponse.builder()
-        .inventoryId(inventory.getInventoryId())
-        .variantId(variant.getVariantId())
-        .productId(product != null ? product.getProductId() : null)
-        .productName(product != null ? product.getProductName() : null)
-        .sku(variant.getSku())
-        .color(variant.getColor())
-        .ramGb(variant.getRamGb())
-        .romGb(variant.getRomGb())
-        .connectionType(variant.getConnectionType() != null ? variant.getConnectionType() : "5G")
-        .listPrice(listPrice)
-        .onHandQty(onHand)
-        .reservedQty(reserved)
-        .availableQty(available)
-        .minThreshold(threshold)
-        .status(itemStatus)
-        .recentTransactions(recentTxns)
-        .updatedAt(DateTimeUtil.formatIsoInstant(inventory.getUpdatedAt()))
-        .build();
+    return inventoryMapper.toInventoryDetail(inventory, variant, recentTxns);
   }
 
   /**
@@ -299,6 +197,12 @@ public class InventoriesService {
   @Transactional
   public InventoryAdjustmentResponse adjustInventory(InventoryAdjustmentRequest request) {
     User currentUser = securityHelper.authenticateStaffOrAdmin();
+
+    if (request.getActualCount() == null || request.getActualCount() < 0) {
+      throw new AppException(
+          ErrorCode.ERR_STOCK_ADJUST_INVALID,
+          "Số lượng kiểm kê thực tế không được nhỏ hơn 0!");
+    }
 
     ProductVariant foundVariant = null;
     if (request.getVariantId() != null) {
@@ -385,13 +289,7 @@ public class InventoriesService {
       log.warn("Không thể ghi audit log điều chỉnh kho: {}", e.getMessage());
     }
 
-    String performedByName =
-        currentUser.getFullName() != null
-            ? currentUser.getFullName()
-                + " ("
-                + (currentUser.getRole() != null ? currentUser.getRole().name() : "Thủ kho")
-                + ")"
-            : "Thủ kho";
+    String performedByName = inventoryMapper.formatOperatorName(currentUser, "Thủ kho", "Thủ kho");
 
     int availableQty = Math.max(0, qtyActual - reservedQty);
 
@@ -492,42 +390,7 @@ public class InventoriesService {
     Page<InventoryTransaction> pageResult = inventoryTransactionRepository.findAll(spec, pageable);
 
     List<InventoryTransactionItemResponse> items =
-        pageResult.getContent().stream()
-            .map(
-                txn -> {
-                  ProductVariant v = txn.getVariant();
-                  Product p = v != null ? v.getProduct() : null;
-
-                  String performedBy = "Hệ thống";
-                  if (txn.getPerformedBy() != null) {
-                    performedBy =
-                        txn.getPerformedBy().getFullName() != null
-                            ? txn.getPerformedBy().getFullName()
-                                + " ("
-                                + (txn.getPerformedBy().getRole() != null
-                                    ? txn.getPerformedBy().getRole().name()
-                                    : "Thủ kho")
-                                + ")"
-                            : "Thủ kho";
-                  }
-
-                  return InventoryTransactionItemResponse.builder()
-                      .txnId(txn.getTxnId())
-                      .formCode(txn.getFormCode() != null ? txn.getFormCode() : "MB03")
-                      .sku(v != null ? v.getSku() : null)
-                      .productName(p != null ? p.getProductName() : null)
-                      .txnType(
-                          txn.getTransactionType() != null ? txn.getTransactionType() : "EXPORT")
-                      .quantityChange(txn.getQuantity())
-                      .qtyBefore(txn.getQtyBefore())
-                      .qtyAfter(txn.getQtyAfter())
-                      .orderId(txn.getOrder() != null ? txn.getOrder().getOrderId() : null)
-                      .reason(txn.getReason())
-                      .performedBy(performedBy)
-                      .performedAt(DateTimeUtil.formatIsoInstant(txn.getCreatedAt()))
-                      .build();
-                })
-            .toList();
+        pageResult.getContent().stream().map(inventoryMapper::toTransactionItem).toList();
 
     return PageResponse.<InventoryTransactionItemResponse>builder()
         .content(items)
@@ -568,36 +431,7 @@ public class InventoriesService {
     Page<Inventory> pageResult = inventoryRepository.findAll(spec, pageable);
 
     List<LowStockItemResponse> items =
-        pageResult.getContent().stream()
-            .map(
-                inv -> {
-                  ProductVariant v = inv.getVariant();
-                  Product p = v != null ? v.getProduct() : null;
-
-                  int onHand = inv.getOnHandQty();
-                  int reserved = inv.getReservedQty();
-                  int available = inv.getAvailableQty();
-                  int threshold = inv.getMinThreshold();
-                  int deficit = Math.max(0, threshold - available);
-                  String itemStatus = available <= 0 ? "OUT_OF_STOCK" : "LOW_STOCK";
-                  int recommendImport = Math.max(10, deficit + 15);
-
-                  return LowStockItemResponse.builder()
-                      .variantId(v != null ? v.getVariantId() : null)
-                      .productId(p != null ? p.getProductId() : null)
-                      .productName(p != null ? p.getProductName() : null)
-                      .sku(v != null ? v.getSku() : null)
-                      .color(v != null ? v.getColor() : null)
-                      .onHandQty(onHand)
-                      .reservedQty(reserved)
-                      .availableQty(available)
-                      .minThreshold(threshold)
-                      .deficit(deficit)
-                      .status(itemStatus)
-                      .recommendImportQty(recommendImport)
-                      .build();
-                })
-            .toList();
+        pageResult.getContent().stream().map(inventoryMapper::toLowStockItem).toList();
 
     return PageResponse.<LowStockItemResponse>builder()
         .content(items)

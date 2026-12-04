@@ -18,6 +18,7 @@ import com.wedbackendservice.nextgen.module.inventory.dto.portal.response.Invent
 import com.wedbackendservice.nextgen.module.inventory.entity.Inventory;
 import com.wedbackendservice.nextgen.module.inventory.entity.InventoryTransaction;
 import com.wedbackendservice.nextgen.module.inventory.enums.InventoryTransactionType;
+import com.wedbackendservice.nextgen.module.inventory.mapper.InventoryMapper;
 import com.wedbackendservice.nextgen.module.inventory.repository.InventoryRepository;
 import com.wedbackendservice.nextgen.module.inventory.repository.InventoryTransactionRepository;
 import com.wedbackendservice.nextgen.module.notification.repository.AuditLogRepository;
@@ -41,7 +42,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mapstruct.factory.Mappers;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -58,6 +61,8 @@ class InventoriesServiceTest {
   @Mock private ProductVariantRepository productVariantRepository;
 
   @Mock private AuditLogRepository auditLogRepository;
+
+  @Spy private InventoryMapper inventoryMapper = Mappers.getMapper(InventoryMapper.class);
 
   @InjectMocks private InventoriesService inventoriesService;
 

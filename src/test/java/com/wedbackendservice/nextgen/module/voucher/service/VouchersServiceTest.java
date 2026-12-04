@@ -14,6 +14,7 @@ import com.wedbackendservice.nextgen.module.voucher.dto.client.request.ApplyVouc
 import com.wedbackendservice.nextgen.module.voucher.dto.client.response.ApplyVoucherResponse;
 import com.wedbackendservice.nextgen.module.voucher.dto.portal.request.CreateVoucherRequest;
 import com.wedbackendservice.nextgen.module.voucher.entity.Voucher;
+import com.wedbackendservice.nextgen.module.voucher.mapper.VoucherMapper;
 import com.wedbackendservice.nextgen.module.voucher.repository.VoucherRepository;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -23,7 +24,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mapstruct.factory.Mappers;
 
 @ExtendWith(MockitoExtension.class)
 class VouchersServiceTest {
@@ -31,6 +34,8 @@ class VouchersServiceTest {
   @Mock private SecurityHelper securityHelper;
   @Mock private VoucherRepository voucherRepository;
   @Mock private AuditLogRepository auditLogRepository;
+
+  @Spy private VoucherMapper voucherMapper = Mappers.getMapper(VoucherMapper.class);
 
   @InjectMocks private VouchersService vouchersService;
   @InjectMocks private VoucherPersistenceAdapter voucherPersistenceAdapter;

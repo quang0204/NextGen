@@ -23,11 +23,11 @@ import com.wedbackendservice.nextgen.module.voucher.dto.portal.response.UpdatePr
 import com.wedbackendservice.nextgen.module.voucher.entity.Promotion;
 import com.wedbackendservice.nextgen.module.voucher.entity.PromotionVariant;
 import com.wedbackendservice.nextgen.module.voucher.enums.PromotionStatus;
+import com.wedbackendservice.nextgen.module.voucher.mapper.PromotionMapper;
 import com.wedbackendservice.nextgen.module.voucher.repository.PromotionRepository;
 import com.wedbackendservice.nextgen.module.voucher.repository.PromotionVariantRepository;
 import jakarta.persistence.criteria.Predicate;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -58,19 +58,10 @@ public class PromotionsService {
   private final ProductVariantRepository productVariantRepository;
   private final InventoryRepository inventoryRepository;
   private final AuditLogRepository auditLogRepository;
+  private final PromotionMapper promotionMapper;
 
   private LocalDateTime parseIsoDateTime(String text, String fieldName) {
     return DateTimeUtil.parseIsoDateTime(text, fieldName, false);
-  }
-
-  private BigDecimal resolveListPrice(ProductVariant v) {
-    if (v == null) {
-      return BigDecimal.ZERO;
-    }
-    if (v.getCompareAtPrice() != null && v.getCompareAtPrice().compareTo(BigDecimal.ZERO) > 0) {
-      return v.getCompareAtPrice();
-    }
-    return v.getPrice() != null ? v.getPrice() : BigDecimal.ZERO;
   }
 
   private Map<Long, List<ActivePromotionVariantResponse>> mapVariantsByPromotionIds(
@@ -105,36 +96,9 @@ public class PromotionsService {
     for (PromotionVariant pv : allPvs) {
       ProductVariant v = pv.getVariant();
       if (v == null || pv.getPromotion() == null) continue;
-      Product prod = v.getProduct();
-
-      BigDecimal listPrice = resolveListPrice(v);
-      BigDecimal promoPrice = pv.getPromoPrice() != null ? pv.getPromoPrice() : listPrice;
-
-      int discountPercent = 0;
-      if (listPrice.compareTo(BigDecimal.ZERO) > 0 && promoPrice.compareTo(listPrice) < 0) {
-        discountPercent =
-            listPrice
-                .subtract(promoPrice)
-                .multiply(BigDecimal.valueOf(100))
-                .divide(listPrice, 0, RoundingMode.HALF_UP)
-                .intValue();
-      }
-
       ActivePromotionVariantResponse item =
-          ActivePromotionVariantResponse.builder()
-              .promoVariantId(pv.getPromoVariantId())
-              .variantId(v.getVariantId())
-              .productId(prod != null ? prod.getProductId() : null)
-              .productName(prod != null ? prod.getProductName() : null)
-              .sku(v.getSku())
-              .color(v.getColor())
-              .romGb(v.getRomGb())
-              .listPrice(listPrice)
-              .promoPrice(promoPrice)
-              .discountPercent(discountPercent)
-              .availableQty(availByVariantId.getOrDefault(v.getVariantId(), 0))
-              .build();
-
+          promotionMapper.toActivePromotionVariant(
+              pv, availByVariantId.getOrDefault(v.getVariantId(), 0));
       result.computeIfAbsent(pv.getPromotion().getPromotionId(), k -> new ArrayList<>()).add(item);
     }
     return result;
@@ -152,15 +116,8 @@ public class PromotionsService {
     return promotions.stream()
         .map(
             p ->
-                ActivePromotionResponse.builder()
-                    .promotionId(p.getPromotionId())
-                    .name(p.getName())
-                    .description(p.getDescription())
-                    .startAt(DateTimeUtil.formatIsoInstant(p.getStartDate()))
-                    .endAt(DateTimeUtil.formatIsoInstant(p.getEndDate()))
-                    .status(p.resolveStatus(now))
-                    .variants(variantsByPromoId.getOrDefault(p.getPromotionId(), List.of()))
-                    .build())
+                promotionMapper.toActivePromotionResponse(
+                    p, variantsByPromoId.getOrDefault(p.getPromotionId(), List.of()), now))
         .toList();
   }
 
@@ -244,35 +201,9 @@ public class PromotionsService {
     List<AdminPromotionItemResponse> items =
         promotions.stream()
             .map(
-                p -> {
-                  List<ActivePromotionVariantResponse> variantResponses =
-                      variantsByPromoId.getOrDefault(p.getPromotionId(), List.of());
-                  String createdByName = "Admin";
-                  if (p.getCreatedBy() != null) {
-                    createdByName =
-                        p.getCreatedBy().getFullName() != null
-                            ? p.getCreatedBy().getFullName()
-                                + " ("
-                                + (p.getCreatedBy().getRole() != null
-                                    ? p.getCreatedBy().getRole().name()
-                                    : "Admin")
-                                + ")"
-                            : "Admin";
-                  }
-
-                  return AdminPromotionItemResponse.builder()
-                      .promotionId(p.getPromotionId())
-                      .name(p.getName())
-                      .description(p.getDescription())
-                      .startAt(DateTimeUtil.formatIsoInstant(p.getStartDate()))
-                      .endAt(DateTimeUtil.formatIsoInstant(p.getEndDate()))
-                      .status(p.resolveStatus(now))
-                      .appliedVariantsCount(variantResponses.size())
-                      .createdBy(createdByName)
-                      .createdAt(DateTimeUtil.formatIsoInstant(p.getCreatedAt()))
-                      .variants(variantResponses)
-                      .build();
-                })
+                p ->
+                    promotionMapper.toAdminPromotionItem(
+                        p, variantsByPromoId.getOrDefault(p.getPromotionId(), List.of()), now))
             .toList();
 
     return PageResponse.<AdminPromotionItemResponse>builder()
@@ -400,19 +331,7 @@ public class PromotionsService {
             + variants.size()
             + " biến thể");
 
-    return CreatePromotionResponse.builder()
-        .promotionId(savedPromotion.getPromotionId())
-        .name(savedPromotion.getName())
-        .appliedVariantsCount(variants.size())
-        .status(savedPromotion.getStatus())
-        .startAt(DateTimeUtil.formatIsoInstant(savedPromotion.getStartDate()))
-        .endAt(DateTimeUtil.formatIsoInstant(savedPromotion.getEndDate()))
-        .createdAt(
-            DateTimeUtil.formatIsoInstant(
-                savedPromotion.getCreatedAt() != null
-                    ? savedPromotion.getCreatedAt()
-                    : LocalDateTime.now()))
-        .build();
+    return promotionMapper.toCreatePromotionResponse(savedPromotion, variants.size());
   }
 
   /**

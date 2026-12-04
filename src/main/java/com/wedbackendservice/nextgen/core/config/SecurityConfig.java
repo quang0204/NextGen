@@ -150,8 +150,8 @@ public class SecurityConfig {
                   .permitAll();
               if (swaggerPublicEnabled) {
                 requests
-                    .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html")
-                    .permitAll();
+                        .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html")
+                        .permitAll();
               } else {
                 requests
                     .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html")

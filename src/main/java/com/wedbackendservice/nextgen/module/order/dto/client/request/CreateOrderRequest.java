@@ -15,13 +15,13 @@ import lombok.experimental.FieldDefaults;
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class CreateOrderRequest {
-  @NotBlank(message = "Tên người nhận (recipientName) không được để trống")
+  @NotBlank(message = "Tên người nhận không được để trống")
   String recipientName;
 
-  @NotBlank(message = "Số điện thoại người nhận (recipientPhone) không được để trống")
+  @NotBlank(message = "Số điện thoại người nhận không được để trống")
   String recipientPhone;
 
-  @NotBlank(message = "Địa chỉ nhận hàng (shippingAddress) không được để trống")
+  @NotBlank(message = "Địa chỉ nhận hàng không được để trống")
   String shippingAddress;
 
   @Builder.Default String paymentMethod = "COD";
@@ -38,7 +38,7 @@ public class CreateOrderRequest {
 
   @Builder.Default boolean buyNow = false;
 
-  @NotEmpty(message = "Danh sách sản phẩm (items) không được để trống")
+  @NotEmpty(message = "Danh sách sản phẩm không được để trống")
   @Valid
   List<OrderItemRequest> items;
 }

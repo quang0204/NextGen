@@ -15,10 +15,10 @@ import lombok.experimental.FieldDefaults;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class InspectReturnRequest {
 
-  @NotBlank(message = "Trạng thái thẩm định (status) không được để trống!")
+  @NotBlank(message = "Trạng thái thẩm định không được để trống!")
   String status;
 
-  @NotBlank(message = "Kết quả giám định (inspectionResult) không được để trống!")
+  @NotBlank(message = "Kết quả giám định không được để trống!")
   String inspectionResult;
 
   BigDecimal refundAmount;

@@ -15,6 +15,7 @@ import com.wedbackendservice.nextgen.module.voucher.dto.portal.response.AdminVou
 import com.wedbackendservice.nextgen.module.voucher.dto.portal.response.CreateVoucherResponse;
 import com.wedbackendservice.nextgen.module.voucher.dto.portal.response.ToggleVoucherResponse;
 import com.wedbackendservice.nextgen.module.voucher.entity.Voucher;
+import com.wedbackendservice.nextgen.module.voucher.mapper.VoucherMapper;
 import com.wedbackendservice.nextgen.module.voucher.repository.VoucherRepository;
 import jakarta.persistence.criteria.Predicate;
 import java.math.BigDecimal;
@@ -42,21 +43,12 @@ public class VouchersService {
   private final SecurityHelper securityHelper;
   private final VoucherRepository voucherRepository;
   private final AuditLogRepository auditLogRepository;
+  private final VoucherMapper voucherMapper;
   private static final ThreadLocal<DecimalFormat> CURRENCY_FORMATTER =
       ThreadLocal.withInitial(() -> new DecimalFormat("#,###"));
 
   private String normalizeDiscountType(String rawType) {
-    if (!StringUtils.hasText(rawType)) {
-      return "FIXED";
-    }
-    String upper = rawType.trim().toUpperCase();
-    if ("PERCENT".equals(upper) || "PERCENTAGE".equals(upper)) {
-      return "PERCENT";
-    }
-    if ("FIXED".equals(upper) || "FIXED_AMOUNT".equals(upper) || "AMOUNT".equals(upper)) {
-      return "FIXED";
-    }
-    return upper;
+    return voucherMapper.normalizeDiscountType(rawType);
   }
 
   /** API 6.5: [GET] /api/v1/vouchers/valid — Danh sách mã giảm giá còn hiệu lực (Public / Auth) */
@@ -73,24 +65,7 @@ public class VouchersService {
         }
       }
 
-      int used = v.getUsedCount() != null ? v.getUsedCount() : 0;
-      Integer remaining = v.getUsageLimit() != null ? Math.max(0, v.getUsageLimit() - used) : null;
-
-      result.add(
-          ValidVoucherResponse.builder()
-              .voucherId(v.getVoucherId())
-              .code(v.getCode())
-              .voucherName(v.getVoucherName())
-              .discountType(normalizeDiscountType(v.getDiscountType()))
-              .discountValue(v.getDiscountValue())
-              .maxDiscount(v.getMaxDiscount())
-              .minOrderValue(v.getMinOrderValue())
-              .usageLimit(v.getUsageLimit())
-              .usedCount(used)
-              .remainingCount(remaining)
-              .startAt(DateTimeUtil.formatIsoInstant(v.getStartDate()))
-              .expiredAt(DateTimeUtil.formatIsoInstant(v.getEndDate()))
-              .build());
+      result.add(voucherMapper.toValidVoucherResponse(v));
     }
 
     return result;
@@ -226,24 +201,7 @@ public class VouchersService {
     Page<Voucher> pageResult = voucherRepository.findAll(spec, pageable);
 
     List<AdminVoucherItemResponse> items =
-        pageResult.getContent().stream()
-            .map(
-                v ->
-                    AdminVoucherItemResponse.builder()
-                        .voucherId(v.getVoucherId())
-                        .code(v.getCode())
-                        .voucherName(v.getVoucherName())
-                        .discountType(normalizeDiscountType(v.getDiscountType()))
-                        .discountValue(v.getDiscountValue())
-                        .maxDiscount(v.getMaxDiscount())
-                        .minOrderValue(v.getMinOrderValue())
-                        .usageLimit(v.getUsageLimit())
-                        .usedCount(v.getUsedCount() != null ? v.getUsedCount() : 0)
-                        .startAt(DateTimeUtil.formatIsoInstant(v.getStartDate()))
-                        .expiredAt(DateTimeUtil.formatIsoInstant(v.getEndDate()))
-                        .isActive(v.getIsActive())
-                        .build())
-            .toList();
+        pageResult.getContent().stream().map(voucherMapper::toAdminVoucherItem).toList();
 
     return PageResponse.<AdminVoucherItemResponse>builder()
         .content(items)
@@ -346,25 +304,7 @@ public class VouchersService {
         null,
         "Khởi tạo mã voucher mới: " + savedVoucher.getCode());
 
-    return CreateVoucherResponse.builder()
-        .voucherId(savedVoucher.getVoucherId())
-        .code(savedVoucher.getCode())
-        .voucherName(savedVoucher.getVoucherName())
-        .discountType(savedVoucher.getDiscountType())
-        .discountValue(savedVoucher.getDiscountValue())
-        .maxDiscount(savedVoucher.getMaxDiscount())
-        .minOrderValue(savedVoucher.getMinOrderValue())
-        .usageLimit(savedVoucher.getUsageLimit())
-        .usedCount(savedVoucher.getUsedCount())
-        .startAt(DateTimeUtil.formatIsoInstant(savedVoucher.getStartDate()))
-        .expiredAt(DateTimeUtil.formatIsoInstant(savedVoucher.getEndDate()))
-        .isActive(savedVoucher.getIsActive())
-        .createdAt(
-            DateTimeUtil.formatIsoInstant(
-                savedVoucher.getCreatedAt() != null
-                    ? savedVoucher.getCreatedAt()
-                    : LocalDateTime.now()))
-        .build();
+    return voucherMapper.toCreateVoucherResponse(savedVoucher);
   }
 
   /**
