@@ -267,13 +267,22 @@ public class VouchersService {
           String.format("Mã voucher '%s' đã tồn tại trên hệ thống!", code));
     }
 
+    LocalDateTime now = LocalDateTime.now();
     LocalDateTime startAt = DateTimeUtil.parseIsoDateTime(request.getStartAt(), "startAt", false);
     if (startAt == null) {
-      startAt = LocalDateTime.now();
+      startAt = now;
     }
     LocalDateTime expiredAt =
         DateTimeUtil.parseIsoDateTime(request.getExpiredAt(), "expiredAt", true);
 
+    if (startAt.isBefore(now.minusMinutes(2))) {
+      throw new AppException(
+          ErrorCode.INVALID_REQUEST, "Thời gian bắt đầu (startAt) không được ở trong quá khứ!");
+    }
+    if (expiredAt != null && !expiredAt.isAfter(now)) {
+      throw new AppException(
+          ErrorCode.INVALID_REQUEST, "Thời gian hết hạn (expiredAt) phải ở trong tương lai!");
+    }
     if (expiredAt != null && !startAt.isBefore(expiredAt)) {
       throw new AppException(
           ErrorCode.INVALID_REQUEST,
@@ -287,12 +296,23 @@ public class VouchersService {
           "Loại giảm giá không hợp lệ (chỉ chấp nhận FIXED hoặc PERCENT)!");
     }
 
-    if ("PERCENT".equals(type)
-        && (request.getDiscountValue().compareTo(BigDecimal.ZERO) <= 0
-            || request.getDiscountValue().compareTo(BigDecimal.valueOf(100)) > 0)) {
+    if (request.getDiscountValue() == null
+        || request.getDiscountValue().compareTo(BigDecimal.ZERO) <= 0) {
+      throw new AppException(ErrorCode.INVALID_REQUEST, "Mức giảm giá phải lớn hơn 0!");
+    }
+    if ("PERCENT".equals(type) && request.getDiscountValue().compareTo(BigDecimal.valueOf(100)) > 0) {
       throw new AppException(
           ErrorCode.INVALID_REQUEST,
           "Mức giảm theo phần trăm (PERCENT) phải nằm trong khoảng từ 1% đến 100%!");
+    }
+    if (request.getMaxDiscount() != null
+        && request.getMaxDiscount().compareTo(BigDecimal.ZERO) < 0) {
+      throw new AppException(ErrorCode.INVALID_REQUEST, "Giảm tối đa không được nhỏ hơn 0!");
+    }
+    if (request.getMinOrderValue() != null
+        && request.getMinOrderValue().compareTo(BigDecimal.ZERO) < 0) {
+      throw new AppException(
+          ErrorCode.INVALID_REQUEST, "Giá trị đơn tối thiểu không được nhỏ hơn 0!");
     }
 
     String resolvedName =

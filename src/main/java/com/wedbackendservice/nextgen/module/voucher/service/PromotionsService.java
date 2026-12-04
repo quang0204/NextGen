@@ -290,9 +290,19 @@ public class PromotionsService {
   public CreatePromotionResponse createPromotion(CreatePromotionRequest request) {
     User currentUser = securityHelper.authenticateAdmin();
 
+    LocalDateTime now = LocalDateTime.now();
     LocalDateTime startAt = parseIsoDateTime(request.getStartAt(), "startAt");
     LocalDateTime endAt = parseIsoDateTime(request.getEndAt(), "endAt");
 
+    // Cho phep tre toi da 2 phut do do phan giai phut cua input HTML va do tre mang khi bam gui
+    if (startAt != null && startAt.isBefore(now.minusMinutes(2))) {
+      throw new AppException(
+          ErrorCode.INVALID_REQUEST, "Thời gian bắt đầu (startAt) không được ở trong quá khứ!");
+    }
+    if (endAt != null && !endAt.isAfter(now)) {
+      throw new AppException(
+          ErrorCode.INVALID_REQUEST, "Thời gian kết thúc (endAt) phải ở trong tương lai!");
+    }
     if (startAt != null && endAt != null && !startAt.isBefore(endAt)) {
       throw new AppException(
           ErrorCode.INVALID_REQUEST,

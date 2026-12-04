@@ -12,6 +12,7 @@ import com.wedbackendservice.nextgen.module.order.adapter.out.persistence.Vouche
 import com.wedbackendservice.nextgen.module.user.entity.User;
 import com.wedbackendservice.nextgen.module.voucher.dto.client.request.ApplyVoucherRequest;
 import com.wedbackendservice.nextgen.module.voucher.dto.client.response.ApplyVoucherResponse;
+import com.wedbackendservice.nextgen.module.voucher.dto.portal.request.CreateVoucherRequest;
 import com.wedbackendservice.nextgen.module.voucher.entity.Voucher;
 import com.wedbackendservice.nextgen.module.voucher.repository.VoucherRepository;
 import java.math.BigDecimal;
@@ -161,5 +162,56 @@ class VouchersServiceTest {
     assertThat(list).hasSize(1);
     assertThat(list.get(0).getVoucherName()).isEqualTo("Ưu đãi iPhone 16");
     assertThat(list.get(0).getCode()).isEqualTo("SALE10");
+  }
+
+  @Test
+  void createVoucher_rejectsPastDatesAndNonPositiveOrNegativeAmounts() {
+    when(securityHelper.authenticateAdmin())
+        .thenReturn(User.builder().userId(1L).fullName("Admin").build());
+    when(voucherRepository.existsByVoucherCodeIgnoreCase(org.mockito.ArgumentMatchers.anyString()))
+        .thenReturn(false);
+
+    CreateVoucherRequest pastDateReq =
+        CreateVoucherRequest.builder()
+            .code("PAST10")
+            .discountType("FIXED")
+            .discountValue(BigDecimal.valueOf(50_000))
+            .usageLimit(10)
+            .startAt(LocalDateTime.now().minusDays(2).toString())
+            .expiredAt(LocalDateTime.now().minusDays(1).toString())
+            .build();
+
+    assertThatThrownBy(() -> vouchersService.createVoucher(pastDateReq))
+        .isInstanceOf(AppException.class)
+        .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_REQUEST);
+
+    CreateVoucherRequest zeroFixedReq =
+        CreateVoucherRequest.builder()
+            .code("ZERO10")
+            .discountType("FIXED")
+            .discountValue(BigDecimal.ZERO)
+            .usageLimit(10)
+            .startAt(LocalDateTime.now().plusHours(1).toString())
+            .expiredAt(LocalDateTime.now().plusDays(1).toString())
+            .build();
+
+    assertThatThrownBy(() -> vouchersService.createVoucher(zeroFixedReq))
+        .isInstanceOf(AppException.class)
+        .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_REQUEST);
+
+    CreateVoucherRequest negativeMinOrderReq =
+        CreateVoucherRequest.builder()
+            .code("NEGMIN10")
+            .discountType("FIXED")
+            .discountValue(BigDecimal.valueOf(50_000))
+            .minOrderValue(BigDecimal.valueOf(-10_000))
+            .usageLimit(10)
+            .startAt(LocalDateTime.now().plusHours(1).toString())
+            .expiredAt(LocalDateTime.now().plusDays(1).toString())
+            .build();
+
+    assertThatThrownBy(() -> vouchersService.createVoucher(negativeMinOrderReq))
+        .isInstanceOf(AppException.class)
+        .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_REQUEST);
   }
 }

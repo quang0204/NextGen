@@ -41,7 +41,7 @@ public interface InventoryRepository
 
   @Modifying(flushAutomatically = true)
   @Query(
-      "UPDATE Inventory i SET i.quantity = :qty, i.updatedAt = :now WHERE i.variant.variantId = :variantId")
+      "UPDATE Inventory i SET i.quantity = :qty, i.updatedAt = :now WHERE i.variant.variantId = :variantId AND :qty >= 0")
   int setQuantityAtomic(
       @Param("variantId") Long variantId, @Param("qty") int qty, @Param("now") LocalDateTime now);
 

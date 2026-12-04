@@ -71,7 +71,6 @@ public class InventoriesService {
   @Transactional(readOnly = true)
   public AdminInventoryListResponse getAdminInventories(
       int page, int size, String keyword, String status, Boolean lowStockOnly) {
-    securityHelper.authenticateStaffOrAdmin();
 
     int safePage = Math.max(page, 1) - 1;
     int safeSize = (size <= 0 || size > 100) ? 10 : size;
@@ -196,7 +195,6 @@ public class InventoriesService {
    */
   @Transactional(readOnly = true)
   public AdminInventoryDetailResponse getInventoryDetail(Long varId) {
-    securityHelper.authenticateStaffOrAdmin();
 
     ProductVariant variant =
         productVariantRepository

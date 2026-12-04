@@ -33,8 +33,10 @@ public class CreateVoucherRequest {
   @DecimalMin(value = "0.0", message = "Mức giảm không được nhỏ hơn 0")
   BigDecimal discountValue;
 
+  @DecimalMin(value = "0.0", message = "Giảm tối đa không được nhỏ hơn 0")
   BigDecimal maxDiscount;
 
+  @DecimalMin(value = "0.0", message = "Giá trị đơn tối thiểu không được nhỏ hơn 0")
   BigDecimal minOrderValue;
 
   @NotNull(message = "Hạn mức sử dụng (usageLimit) không được để trống")

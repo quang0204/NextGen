@@ -1,7 +1,7 @@
 package com.wedbackendservice.nextgen.module.voucher.dto.portal.request;
 
-import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import java.math.BigDecimal;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -17,6 +17,6 @@ public class PromotionVariantItemRequest {
   Long variantId;
 
   @NotNull(message = "promoPrice không được để trống")
-  @DecimalMin(value = "0.0", message = "promoPrice không được nhỏ hơn 0")
+  @Positive(message = "promoPrice phải lớn hơn 0")
   BigDecimal promoPrice;
 }

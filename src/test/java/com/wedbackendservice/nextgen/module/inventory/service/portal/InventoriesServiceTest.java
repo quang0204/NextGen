@@ -238,4 +238,36 @@ class InventoriesServiceTest {
     assertThat(res.getAvailableQty()).isZero();
     verify(inventoryRepository, never()).save(any(Inventory.class));
   }
+
+  @Test
+  void adjustInventory_NegativeOrNullActualCount_ThrowsException() {
+    when(securityHelper.authenticateStaffOrAdmin()).thenReturn(staffUser);
+
+    InventoryAdjustmentRequest negativeReq =
+        InventoryAdjustmentRequest.builder()
+            .variantId(100L)
+            .actualCount(-1)
+            .reason("Kiểm kê âm")
+            .build();
+
+    assertThatThrownBy(() -> inventoriesService.adjustInventory(negativeReq))
+        .isInstanceOf(AppException.class)
+        .extracting("errorCode")
+        .isEqualTo(ErrorCode.ERR_STOCK_ADJUST_INVALID);
+
+    InventoryAdjustmentRequest nullReq =
+        InventoryAdjustmentRequest.builder()
+            .variantId(100L)
+            .actualCount(null)
+            .reason("Kiểm kê null")
+            .build();
+
+    assertThatThrownBy(() -> inventoriesService.adjustInventory(nullReq))
+        .isInstanceOf(AppException.class)
+        .extracting("errorCode")
+        .isEqualTo(ErrorCode.ERR_STOCK_ADJUST_INVALID);
+
+    verify(inventoryRepository, never()).setQuantityAtomic(anyLong(), anyInt(), any());
+    verify(inventoryTransactionRepository, never()).save(any());
+  }
 }

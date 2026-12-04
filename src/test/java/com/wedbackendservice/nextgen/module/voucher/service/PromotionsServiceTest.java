@@ -426,4 +426,45 @@ class PromotionsServiceTest {
     assertThat(pausedUpcoming.getIsActive()).isTrue();
     assertThat(pausedUpcoming.getStartDate()).isBeforeOrEqualTo(LocalDateTime.now());
   }
+
+  @Test
+  void createPromotion_throwsWhenStartOrEndInPast() {
+    when(securityHelper.authenticateAdmin()).thenReturn(adminUser);
+
+    CreatePromotionRequest pastStartReq =
+        CreatePromotionRequest.builder()
+            .name("Past Start")
+            .startAt(LocalDateTime.now().minusMinutes(10).toString())
+            .endAt(LocalDateTime.now().plusHours(2).toString())
+            .variants(
+                List.of(
+                    PromotionVariantItemRequest.builder()
+                        .variantId(100L)
+                        .promoPrice(BigDecimal.valueOf(25_000_000))
+                        .build()))
+            .build();
+
+    assertThatThrownBy(() -> promotionsService.createPromotion(pastStartReq))
+        .isInstanceOf(AppException.class)
+        .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_REQUEST);
+
+    CreatePromotionRequest pastEndReq =
+        CreatePromotionRequest.builder()
+            .name("Past End")
+            .startAt(LocalDateTime.now().minusDays(2).toString())
+            .endAt(LocalDateTime.now().minusMinutes(5).toString())
+            .variants(
+                List.of(
+                    PromotionVariantItemRequest.builder()
+                        .variantId(100L)
+                        .promoPrice(BigDecimal.valueOf(25_000_000))
+                        .build()))
+            .build();
+
+    assertThatThrownBy(() -> promotionsService.createPromotion(pastEndReq))
+        .isInstanceOf(AppException.class)
+        .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_REQUEST);
+
+    verify(promotionRepository, never()).save(any());
+  }
 }
