@@ -454,6 +454,12 @@ public class CategoriesAndBrandsService {
       }
     } else if (request.getLogoUrl() != null) {
       String canonicalLogoUrl = storageFileService.toCanonicalUrl(request.getLogoUrl());
+      boolean hasExistingLogo = brand.getLogoUrl() != null && !brand.getLogoUrl().isBlank();
+      boolean isClearingLogo = canonicalLogoUrl == null || canonicalLogoUrl.isBlank();
+      if (hasExistingLogo && isClearingLogo && operator.getRole() != Role.ADMIN) {
+        throw new AppException(
+            ErrorCode.FORBIDDEN, "Chỉ tài khoản Quản trị viên (ADMIN) mới có quyền xóa logo thương hiệu!");
+      }
       brand.setLogoUrl(canonicalLogoUrl);
     }
 
@@ -504,10 +510,10 @@ public class CategoriesAndBrandsService {
     auditLogRepository.log(operator, "DELETE_BRAND", "Brand", id, brand.getBrandName(), null);
   }
 
-  /** API Xóa riêng Logo thương hiệu (STAFF / ADMIN) */
+  /** API Xóa riêng Logo thương hiệu (ADMIN) */
   @Transactional
   public void deleteBrandLogo(Long id) {
-    User operator = securityHelper.authenticateStaffOrAdmin();
+    User operator = securityHelper.authenticateAdmin();
 
     Brand brand =
         brandRepository.findById(id).orElseThrow(() -> new AppException(ErrorCode.BRAND_NOT_FOUND));

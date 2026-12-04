@@ -55,8 +55,8 @@ public class AdminBrandsController {
     return ApiResponse.ok("Xóa thương hiệu thành công!", null);
   }
 
-  /** API Xóa riêng Logo thương hiệu (STAFF / ADMIN) */
-  @PreAuthorize("hasAnyRole('STAFF','ADMIN')")
+  /** API Xóa riêng Logo thương hiệu (ADMIN) */
+  @PreAuthorize("hasRole('ADMIN')")
   @DeleteMapping("/{id}/logo")
   public ApiResponse<Void> deleteBrandLogo(@PathVariable Long id) {
     categoriesAndBrandsService.deleteBrandLogo(id);

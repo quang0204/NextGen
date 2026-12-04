@@ -32,7 +32,9 @@ import com.wedbackendservice.nextgen.module.order.adapter.out.persistence.Produc
 import com.wedbackendservice.nextgen.module.order.repository.OrderItemRepository;
 import com.wedbackendservice.nextgen.module.product.dto.client.response.CategoryResponse;
 import com.wedbackendservice.nextgen.module.product.dto.client.response.ProductDetailResponse;
+import com.wedbackendservice.nextgen.module.product.dto.portal.request.BrandRequest;
 import com.wedbackendservice.nextgen.module.product.dto.portal.response.AdminProductDetailResponse;
+import com.wedbackendservice.nextgen.module.product.entity.Brand;
 import com.wedbackendservice.nextgen.module.product.entity.Category;
 import com.wedbackendservice.nextgen.module.product.entity.Product;
 import com.wedbackendservice.nextgen.module.product.entity.ProductVariant;
@@ -369,5 +371,36 @@ class CategoryVisibilityTest {
         .isInstanceOf(AppException.class)
         .extracting("errorCode")
         .isEqualTo(ErrorCode.PRODUCT_INACTIVE);
+  }
+
+  @Test
+  @DisplayName("deleteBrandLogo yeu cau ADMIN va chan STAFF xoa logo qua updateBrand")
+  void brandLogoDeletion_requiresAdminRole() {
+    User staffUser = User.builder().userId(20L).role(Role.STAFF).build();
+    Brand brandWithLogo =
+        Brand.builder()
+            .brandId(5L)
+            .brandName("Apple")
+            .slug("apple")
+            .logoUrl("brands/apple.png")
+            .isActive(true)
+            .build();
+
+    when(securityHelper.authenticateAdmin())
+        .thenThrow(new AppException(ErrorCode.FORBIDDEN, "Chỉ ADMIN mới có quyền"));
+    assertThatThrownBy(() -> categoriesAndBrandsService.deleteBrandLogo(5L))
+        .isInstanceOf(AppException.class)
+        .extracting("errorCode")
+        .isEqualTo(ErrorCode.FORBIDDEN);
+
+    when(securityHelper.authenticateStaffOrAdmin()).thenReturn(staffUser);
+    when(brandRepository.findById(5L)).thenReturn(Optional.of(brandWithLogo));
+    when(storageFileService.toCanonicalUrl("")).thenReturn(null);
+
+    BrandRequest clearLogoReq = BrandRequest.builder().name("Apple").logoUrl("").build();
+    assertThatThrownBy(() -> categoriesAndBrandsService.updateBrand(5L, clearLogoReq))
+        .isInstanceOf(AppException.class)
+        .extracting("errorCode")
+        .isEqualTo(ErrorCode.FORBIDDEN);
   }
 }
